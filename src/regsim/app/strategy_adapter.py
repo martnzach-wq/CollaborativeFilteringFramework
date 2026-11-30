@@ -37,6 +37,7 @@ class LeverSpec:
     confidence: str = "stated"  # stated, derived, assumed
     level: Text = field(default_factory=dict)  # the strategy level at m = 1, in natural units
     gaps: tuple[str, ...] = ()  # ids of the data-gap register
+    help: Text = field(default_factory=dict)  # explanation shown as a tooltip
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class SeriesSpec:
     unit: Text
     scale: float = 1.0  # display = value x scale
     relative_to: int | None = None  # display as % change against this year
+    help: Text = field(default_factory=dict)  # explanation shown as a tooltip
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,7 @@ class StrategyAdapter:
     climate_series: list[SeriesSpec] = []  # series with a climate band
     references: dict[str, dict] = {}  # name -> {"label": Text, "results": DataFrame}
     data_gaps: pd.DataFrame | None = None  # columns id, item, current_value, importance, informant
+    help: dict[str, Text] = {}  # tooltips by key: preset names, option keys, stack keys, target quantities
 
     def defaults(self) -> dict[str, float]:
         return {lv.key: 1.0 for lv in self.levers}

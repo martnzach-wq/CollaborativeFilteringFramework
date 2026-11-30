@@ -10,10 +10,11 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 | Attribute or method | Content |
 |---|---|
 | `title`, `sectors` | page title and lever sectors, per language (`{"de": ..., "en": ...}`) |
-| `levers` | `LeverSpec`: key (backcast group), sector, label, bounds, effect class (D63), confidence, the strategy level in natural units, ids of the data-gap register |
+| `levers` | `LeverSpec`: key (backcast group), sector, label, bounds, effect class (D63), confidence, the strategy level in natural units, ids of the data-gap register, help text |
 | `presets` | named multipliers and options, e.g. the backcast solutions (D64) |
 | `targets` | `TargetSpec`: quantity, year, value, change against a year or level, bound (max / min), hard or reported |
 | `pathways`, `stacks` | series of the main charts and stacked compositions at milestone years |
+| `help` | tooltips by key (preset names, option keys, stack keys, target quantities); `SeriesSpec.help` for the charts |
 | `options` | city choices (climate member, driver variant, timing) |
 | `response_bands`, `climate_series` | which option values form the response band; which series carry a climate band |
 | `references` | reference pathways (e.g. the run without strategy) |
@@ -24,7 +25,8 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 ## Views
 
 1. **Overview:** status of the hard targets (icon and text), main pathways with target markers (filled: hard, open:
-   reported) and the reference, emissions by sector.
+   reported; green when met, red when missed) and the reference, then the stacked compositions (e.g. emissions,
+   modal split and final energy by sector) at full width.
 2. **Targets and margins:** per target and year the central value and margin, the margins in each response band and
    the lowest margin over the climate members; met within the solver tolerance.
 3. **Bands:** response band as a shaded envelope on the pathways, climate band (min–max, median) on the series that
@@ -35,7 +37,8 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 
 Each lever carries its effect class and confidence as labels, so that a result shows which part the model estimates
 and which part is an input. Colours follow the reference palette of the dataviz method (fixed categorical order,
-status colours with icon and text). Languages: German and English, switchable.
+status colours with icon and text). Every control, chart and target carries an explanation as a tooltip (ⓘ), and each
+view opens with a short introduction. Languages: German and English, switchable.
 
 ## Running
 

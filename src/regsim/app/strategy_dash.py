@@ -20,6 +20,7 @@ from regsim.app.strategy_adapter import (
     display,
     is_met,
     target_status,
+    target_value,
     tr,
 )
 
@@ -83,11 +84,89 @@ TEXT = {
     "climate_median": {"de": "Median der Klimamitglieder", "en": "median of the climate members"},
     "band_weak": {"de": "schwache Reaktion", "en": "weak response"},
     "band_strong": {"de": "starke Reaktion", "en": "strong response"},
+    "h_levers": {
+        "de": "Jeder Regler setzt eine Maßnahme als Vielfaches m ihres Niveaus in der Strategie: m = 0 ist die "
+        "Referenz ohne die Maßnahme, m = 1 das Strategie-Niveau, darüber mehr oder schneller. Die Zeile darunter "
+        "zeigt den Wert in natürlichen Einheiten.",
+        "en": "Each slider sets a measure as a multiple m of its strategy level: m = 0 is the reference without the "
+        "measure, m = 1 the strategy level, above it more or faster. The line below shows the value in natural units.",
+    },
+    "h_effect_modelled": {
+        "de": "Modelliert: Das Modell schätzt die Wirkung (Verhalten, Physik); die Unsicherheit zeigt das Reaktionsband.",
+        "en": "Modelled: the model estimates the effect (behaviour, physics); the response band shows its uncertainty.",
+    },
+    "h_effect_stated effect": {
+        "de": "Gesetzte Wirkung: Die Größe der Wirkung kommt aus Literatur oder Annahme; das Modell trägt sie weiter.",
+        "en": "Stated effect: the size of the effect comes from literature or an assumption; the model carries it on.",
+    },
+    "h_effect_exogenous path": {
+        "de": "Exogener Pfad: Der Verlauf selbst ist eine Eingabe (z. B. Flottenanteil, Heizungstausch); das Modell "
+        "rechnet die Folgen für Energie und Emissionen.",
+        "en": "Exogenous path: the trajectory itself is an input (e.g. fleet share, heating switch); the model computes "
+        "its consequences for energy and emissions.",
+    },
+    "h_conf": {
+        "de": "Herkunft des Strategie-Niveaus: festgelegt (im Dokument beziffert), abgeleitet (aus Zielen berechnet), "
+        "angenommen (keine Zahl im Dokument).",
+        "en": "Origin of the strategy level: stated (quantified in the document), derived (computed from targets), "
+        "assumed (no number in the document).",
+    },
+    "h_gaps": {
+        "de": "Einträge im Datenlücken-Register, die diesen Hebel betreffen (Reiter Annahmen und Datenlücken).",
+        "en": "Entries of the data-gap register for this lever (tab Assumptions and data gaps).",
+    },
+    "h_preset": {
+        "de": "Lädt eine Einstellung aller Hebel, z. B. eine Lösung der Rückrechnung. Danach lassen sich die Regler frei "
+        "verändern.",
+        "en": "Loads a setting of all levers, e.g. a backcast solution. The sliders can be changed freely afterwards.",
+    },
+    "h_bands": {
+        "de": "Reaktionsband: wie stark Menschen auf Maßnahmen reagieren (übertragen aus anderen Städten, schwach bis "
+        "stark); wirkt auf Mobilität und Emissionen. Klimaband: alle Klimamodelle und Emissionsszenarien; wirkt auf "
+        "Hitze. Die beiden werden getrennt gezeigt.",
+        "en": "Response band: how strongly people respond to measures (transferred from other cities, weak to strong); "
+        "acts on mobility and emissions. Climate band: all climate models and emission scenarios; acts on heat. The "
+        "two are shown apart.",
+    },
+    "h_targets_marker": {
+        "de": "Zielmarken: gefüllt = hartes Ziel, offen = berichtetes Ziel; grün = erreicht, rot = verfehlt "
+        "(zentraler Lauf).",
+        "en": "Target markers: filled = hard target, open = reported target; green = met, red = missed (central run).",
+    },
+    "intro_overview": {
+        "de": "Ergebnisse der aktuellen Einstellung. Oben der Status der harten Ziele, darunter die Pfade mit Zielmarken "
+        "und der Referenz ohne Strategie.",
+        "en": "Results of the current setting. At the top the status of the hard targets, below the pathways with "
+        "target markers and the reference without strategy.",
+    },
+    "intro_targets": {
+        "de": "Reserve = Abstand zum Ziel (positiv: erreicht). Hart = Ziel, auf das die Rückrechnung löst; berichtet = "
+        "zur Information. Spalten je Reaktionsband und für das ungünstigste Klimamodell, wenn die Bänder aktiv sind.",
+        "en": "Margin = distance to the target (positive: met). Hard = target the backcast solves for; reported = for "
+        "information. Columns for each response band and the worst climate member when the bands are on.",
+    },
+    "intro_bands": {
+        "de": "Bänder einschalten (oben bei Bandbreiten). Blau: Reaktionsband um die Pfade. Orange: Spannweite über "
+        "alle Klimamodelle und Szenarien.",
+        "en": "Switch the bands on (top, Bands). Blue: response band around the pathways. Orange: range over all "
+        "climate models and scenarios.",
+    },
+    "intro_compare": {
+        "de": "Vergleicht die aktuelle Einstellung mit bis zu drei Szenarien: Pfade und Hebel-Faktoren.",
+        "en": "Compares the current setting with up to three scenarios: pathways and lever multipliers.",
+    },
+    "intro_gaps": {
+        "de": "Annahmen und fehlende Daten hinter den Hebeln, mit möglichen Auskunftgebern (Datenlücken-Register).",
+        "en": "Assumptions and missing data behind the levers, with possible informants (data-gap register).",
+    },
+    "met_legend": {"de": "Ziel erreicht", "en": "target met"},
+    "missed_legend": {"de": "Ziel verfehlt", "en": "target missed"},
     "no_climate": {
         "de": "Für diese Stadt ist kein Klimaband hinterlegt.",
         "en": "No climate band for this city.",
     },
 }
+INTRO = {"fontSize": "12px", "color": INK2, "margin": "8px 0"}
 TABLE = {"fontSize": "12px", "borderCollapse": "collapse", "width": "100%"}
 CELL = {"padding": "3px 8px", "borderBottom": f"1px solid {GRID}", "textAlign": "left"}
 EFFECT_COLOUR = {"modelled": SERIES[0], "stated effect": SERIES[6], "exogenous path": "#8a8984"}
@@ -173,22 +252,30 @@ def fig_series(
             continue
         pts.append(tg)
     if pts:
-        fig.add_trace(
-            go.Scatter(
-                x=[tg.year for tg in pts],
-                y=ty,
-                mode="markers",
-                name=t("target", lang),
-                marker={
-                    "symbol": ["diamond" if tg.hard else "diamond-open" for tg in pts],
-                    "size": 10,
-                    "color": INK,
-                    "line": {"color": "#ffffff", "width": 2},
-                },
-                text=[t("hard" if tg.hard else "reported", lang) for tg in pts],
-                hovertemplate="%{y:.1f} (%{text})<extra>" + t("target", lang) + "</extra>",
+        met = []
+        for tg in pts:
+            v = target_value(central, tg)
+            met.append(is_met((tg.value - v) if tg.bound == "max" else (v - tg.value), tg))
+        for flag, colour, key in ((True, GOOD, "met_legend"), (False, CRITICAL, "missed_legend")):
+            idx = [i for i, m in enumerate(met) if m == flag]
+            if not idx:
+                continue
+            fig.add_trace(
+                go.Scatter(
+                    x=[pts[i].year for i in idx],
+                    y=[ty[i] for i in idx],
+                    mode="markers",
+                    name=("✓ " if flag else "✗ ") + t(key, lang),
+                    marker={
+                        "symbol": ["diamond" if pts[i].hard else "diamond-open" for i in idx],
+                        "size": 12,
+                        "color": colour,
+                        "line": {"color": colour, "width": 2},
+                    },
+                    text=[t("hard" if pts[i].hard else "reported", lang) for i in idx],
+                    hovertemplate="%{y:.1f} (%{text})<extra>" + t(key, lang) + "</extra>",
+                )
             )
-        )
     return _layout(fig, tr(spec.label, lang), tr(spec.unit, lang))
 
 
@@ -208,8 +295,10 @@ def fig_stack(
                 marker={"color": SERIES[i % len(SERIES)], "line": {"color": "#ffffff", "width": 2}},
             )
         )
-    fig.update_layout(barmode="stack", bargap=0.45, legend={"traceorder": "normal"})
-    return _layout(fig, title, unit)
+    fig.update_layout(barmode="stack", bargap=0.35, legend={"traceorder": "normal"})
+    _layout(fig, title, unit)
+    fig.update_layout(height=440)
+    return fig
 
 
 def fig_climate(spec: SeriesSpec, climate: pd.DataFrame, central: pd.DataFrame, lang: str) -> go.Figure:
@@ -300,6 +389,7 @@ def status_rows(status: pd.DataFrame, targets: list[TargetSpec], lang: str) -> l
 
         met = is_met(r.margin, tg)
         row = {
+            "quantity": tg.quantity,
             "label": tr(tg.label, lang),
             "year": tg.year,
             "kind": t("hard" if tg.hard else "reported", lang),
@@ -337,10 +427,30 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     def keys(mults: dict, opts: dict) -> tuple[tuple, tuple]:
         return tuple(sorted((k, round(float(v), 4)) for k, v in mults.items())), tuple(sorted(opts.items()))
 
-    def chip(text: str, colour: str) -> html.Span:
+    def info(text: str) -> html.Span:
+        return html.Span(" ⓘ", title=text, style={"cursor": "help", "color": INK2, "fontSize": "12px"})
+
+    def labelled(text: str, help_text: str = "") -> html.Label:
+        return html.Label([text, info(help_text) if help_text else ""], style={"fontSize": "12px"})
+
+    def graph(fig, help_text: str = "", wide: bool = False) -> html.Div:
+        return html.Div(
+            [
+                html.Div(
+                    info(help_text) if help_text else "",
+                    style={"position": "absolute", "right": "18px", "top": "8px", "zIndex": 2},
+                ),
+                dcc.Graph(figure=fig, config={"displaylogo": False}),
+            ],
+            style={"position": "relative", **({"gridColumn": "1 / -1"} if wide else {})},
+        )
+
+    def chip(text: str, colour: str, help_text: str = "") -> html.Span:
         return html.Span(
             text,
+            title=help_text or None,
             style={
+                "cursor": "help" if help_text else "default",
                 "border": f"1px solid {colour}",
                 "color": INK,
                 "borderRadius": "8px",
@@ -354,7 +464,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         )
 
     def lever_panel(mults: dict, lg: str):
-        out = [html.H4(t("levers", lg), style={"margin": "4px 0 8px 0"})]
+        out = [html.H4([t("levers", lg), info(t("h_levers", lg))], style={"margin": "4px 0 8px 0"})]
         for sector, slabel in adapter.sectors.items():
             items = []
             for lv in [x for x in adapter.levers if x.sector == sector]:
@@ -366,12 +476,18 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                             html.Div(
                                 [
                                     html.B(tr(lv.label, lg)),
+                                    info(tr(lv.help, lg)) if lv.help else "",
                                     " ",
-                                    chip(t("effect_" + lv.effect, lg), EFFECT_COLOUR.get(lv.effect, C_REF)),
-                                    chip(t("conf_" + lv.confidence, lg), "#c2c2c2"),
+                                    chip(
+                                        t("effect_" + lv.effect, lg),
+                                        EFFECT_COLOUR.get(lv.effect, C_REF),
+                                        t("h_effect_" + lv.effect, lg),
+                                    ),
+                                    chip(t("conf_" + lv.confidence, lg), "#c2c2c2", t("h_conf", lg)),
                                     html.Span(
                                         (t("gaps", lg) + ": " + ", ".join(lv.gaps)) if lv.gaps else "",
-                                        style={"fontSize": "11px", "color": INK2},
+                                        title=t("h_gaps", lg),
+                                        style={"fontSize": "11px", "color": INK2, "cursor": "help"},
                                     ),
                                 ]
                             ),
@@ -419,7 +535,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         option_controls = [
             html.Div(
                 [
-                    html.Label(tr(o.label, lg), style={"fontSize": "12px"}),
+                    labelled(tr(o.label, lg), tr(adapter.help.get(o.key), lg)),
                     dcc.Dropdown(
                         id={"type": "opt", "key": o.key},
                         options=[{"label": tr(lab, lg), "value": v} for v, lab in o.choices],
@@ -441,11 +557,12 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 html.H2(tr(adapter.title, lg), style={"margin": "0 16px 0 0"}),
                 html.Div(
                     [
-                        html.Label(t("preset", lg), style={"fontSize": "12px"}),
+                        labelled(t("preset", lg), t("h_preset", lg)),
                         dcc.Dropdown(
                             id="preset",
                             options=[
-                                {"label": tr(p["label"], lg), "value": k} for k, p in adapter.presets.items()
+                                {"label": tr(p["label"], lg), "value": k, "title": tr(p.get("help"), lg)}
+                                for k, p in adapter.presets.items()
                             ],
                             value=None,
                         ),
@@ -455,7 +572,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 *option_controls,
                 html.Div(
                     [
-                        html.Label(t("bands", lg), style={"fontSize": "12px"}),
+                        labelled(t("bands", lg), t("h_bands", lg)),
                         dcc.Checklist(id="bands", options=band_opts, value=[], style={"fontSize": "12px"}),
                     ]
                 ),
@@ -476,6 +593,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     label=t("tab_overview", lg),
                     value="overview",
                     children=[
+                        html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
                         html.Div(id="status-line", style={"margin": "8px 0"}),
                         dcc.Loading(
                             html.Div(
@@ -491,18 +609,24 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 dcc.Tab(
                     label=t("tab_targets", lg),
                     value="targets",
-                    children=[dcc.Loading(html.Div(id="target-table"))],
+                    children=[
+                        html.P(t("intro_targets", lg), style=INTRO),
+                        dcc.Loading(html.Div(id="target-table")),
+                    ],
                 ),
                 dcc.Tab(
                     label=t("tab_bands", lg),
                     value="bands",
-                    children=[dcc.Loading(html.Div(id="band-graphs"))],
+                    children=[
+                        html.P([t("intro_bands", lg), info(t("h_bands", lg))], style=INTRO),
+                        dcc.Loading(html.Div(id="band-graphs")),
+                    ],
                 ),
                 dcc.Tab(
                     label=t("tab_contrib", lg),
                     value="contrib",
                     children=[
-                        html.P(t("contrib_note", lg), style={"fontSize": "12px", "color": INK2}),
+                        html.P(t("contrib_note", lg), style=INTRO),
                         html.Button(t("compute", lg), id="contrib-run"),
                         dcc.Loading(html.Div(id="contrib-graphs")),
                     ],
@@ -511,6 +635,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     label=t("tab_compare", lg),
                     value="compare",
                     children=[
+                        html.P(t("intro_compare", lg), style=INTRO),
                         html.Label(t("compare_pick", lg), style={"fontSize": "12px"}),
                         dcc.Dropdown(
                             id="compare-pick",
@@ -523,7 +648,11 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                         dcc.Loading(html.Div(id="compare-out")),
                     ],
                 ),
-                dcc.Tab(label=t("tab_gaps", lg), value="gaps", children=[gaps_table(lg)]),
+                dcc.Tab(
+                    label=t("tab_gaps", lg),
+                    value="gaps",
+                    children=[html.P(t("intro_gaps", lg), style=INTRO), gaps_table(lg)],
+                ),
             ],
         )
         return html.Div(
@@ -652,22 +781,23 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             for r in hard
         ]
         graphs = [
-            dcc.Graph(
-                figure=fig_series(s, central, lg, band_runs, adapter.references, adapter.targets),
-                config={"displaylogo": False},
+            graph(
+                fig_series(s, central, lg, band_runs, adapter.references, adapter.targets),
+                " ".join(x for x in (tr(s.help, lg), t("h_targets_marker", lg)) if x),
             )
             for s in adapter.pathways
         ]
         graphs += [
-            dcc.Graph(
-                figure=fig_stack(
+            graph(
+                fig_stack(
                     parts,
                     central,
                     tr(adapter.sectors.get(k, k), lg) if k in adapter.sectors else k,
                     lg,
                     tr(parts[0].unit, lg),
                 ),
-                config={"displaylogo": False},
+                tr(adapter.help.get(k), lg),
+                wide=True,
             )
             for k, parts in adapter.stacks.items()
         ]
@@ -696,6 +826,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     [
                         html.Td(
                             r.get(c, ""),
+                            title=tr(adapter.help.get(r["quantity"]), lg) if c == "label" else None,
                             style={
                                 **CELL,
                                 "color": (GOOD if r["met"] else CRITICAL) if c == "status" else INK,
@@ -709,12 +840,12 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             style=TABLE,
         )
         band_graphs = [
-            dcc.Graph(figure=fig_series(s, central, lg, band_runs, None, adapter.targets))
+            graph(fig_series(s, central, lg, band_runs, None, adapter.targets), tr(s.help, lg))
             for s in adapter.pathways
         ]
         if climate is not None and not climate.empty:
             band_graphs += [
-                dcc.Graph(figure=fig_climate(s, climate, central, lg)) for s in adapter.climate_series
+                graph(fig_climate(s, climate, central, lg), tr(s.help, lg)) for s in adapter.climate_series
             ]
         elif "climate" in (bands or []):
             band_graphs.append(html.P(t("no_climate", lg)))

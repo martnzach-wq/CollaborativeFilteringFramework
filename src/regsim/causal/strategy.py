@@ -669,6 +669,11 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         },
         index=pd.Index(years, name="year"),
     )
+    # modal split of the residents' trips by mode, final energy by sector (GWh)
+    for mode, i in mods.MODE_IDX.items():
+        out[f"trip_share_mode_{mode.lower().replace(' ', '_')}"] = internal[:, i] / internal.sum(axis=1)
+    for sector in ("households", "services", "industry", "transport"):
+        out[f"final_energy_{sector}"] = np.asarray(ed[f"total_{sector}"], dtype=float)
     ef_other = cfg.energy_supply.fuel_ef_other_t_per_gwh / 1000
     out["emissions_buildings"] = (
         np.asarray(ed["hh_heating_fossil"])
