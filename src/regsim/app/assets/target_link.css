@@ -1,0 +1,2 @@
+.tgt-chip { transition: background-color 0.1s, box-shadow 0.1s; }
+.tgt-chip.tgt-hl { background-color: #fff6cc; box-shadow: 0 0 0 2px #f2a600; }

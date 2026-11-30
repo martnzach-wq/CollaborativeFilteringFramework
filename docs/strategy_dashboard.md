@@ -15,6 +15,7 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 | `targets` | `TargetSpec`: quantity, year, value, change against a year or level, bound (max / min), hard or reported |
 | `pathways`, `stacks` | series of the main charts and stacked compositions at milestone years |
 | `help` | tooltips by key (preset names, option keys, stack keys, target quantities); `SeriesSpec.help` for the charts |
+| `sections` | overview sections: title and the pathway quantities and stack keys shown under it (two charts per row) |
 | `options` | city choices (climate member, driver variant, timing) |
 | `response_bands`, `climate_series` | which option values form the response band; which series carry a climate band |
 | `references` | reference pathways (e.g. the run without strategy) |
@@ -24,16 +25,17 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 
 ## Views
 
-1. **Overview:** status of the hard targets (icon and text), main pathways with target markers (filled: hard, open:
-   reported; green when met, red when missed) and the reference, then the stacked compositions (e.g. emissions,
-   modal split and final energy by sector) at full width.
+1. **Overview:** status of all targets (icon and text; hard solid, reported dashed), then the sections of pathways
+   with target markers (filled: hard, open: reported; green when met, red when missed) and the reference, and the
+   stacked compositions at the milestone years, two charts per row. A target's text and its marker are linked:
+   pointing at one highlights the other (`assets/target_link.js`; markers carry the target id as `customdata`).
 2. **Targets and margins:** per target and year the central value and margin, the margins in each response band and
    the lowest margin over the climate members; met within the solver tolerance.
 3. **Bands:** response band as a shaded envelope on the pathways, climate band (min–max, median) on the series that
    depend on the climate; the two are never merged.
 4. **Lever contributions:** one-at-a-time change of each hard target when a lever is set to its reference.
 5. **Compare:** the current setting against up to three presets, pathways and multipliers.
-6. **Assumptions and data gaps:** the register entries linked to the levers.
+6. **Assumptions and data gaps:** the register, with columns `<name>_<lang>` used where present.
 
 Each lever carries its effect class and confidence as labels, so that a result shows which part the model estimates
 and which part is an input. Colours follow the reference palette of the dataviz method (fixed categorical order,

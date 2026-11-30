@@ -134,10 +134,12 @@ TEXT = {
         "en": "Target markers: filled = hard target, open = reported target; green = met, red = missed (central run).",
     },
     "intro_overview": {
-        "de": "Ergebnisse der aktuellen Einstellung. Oben der Status der harten Ziele, darunter die Pfade mit Zielmarken "
-        "und der Referenz ohne Strategie.",
-        "en": "Results of the current setting. At the top the status of the hard targets, below the pathways with "
-        "target markers and the reference without strategy.",
+        "de": "Ergebnisse der aktuellen Einstellung. Oben der Status aller Ziele (hart: durchgezogen, berichtet: "
+        "gestrichelt), darunter die Pfade mit Zielmarken und der Referenz ohne Strategie. Zeigt die Maus auf ein Ziel, "
+        "wird seine Marke hervorgehoben, und umgekehrt.",
+        "en": "Results of the current setting. At the top the status of all targets (hard: solid, reported: dashed), "
+        "below the pathways with target markers and the reference without strategy. Pointing at a target highlights "
+        "its marker, and vice versa.",
     },
     "intro_targets": {
         "de": "Reserve = Abstand zum Ziel (positiv: erreicht). Hart = Ziel, auf das die Rückrechnung löst; berichtet = "
@@ -159,6 +161,65 @@ TEXT = {
         "de": "Annahmen und fehlende Daten hinter den Hebeln, mit möglichen Auskunftgebern (Datenlücken-Register).",
         "en": "Assumptions and missing data behind the levers, with possible informants (data-gap register).",
     },
+    "intro_contrib": {
+        "de": "Welcher Hebel trägt wie viel zu jedem harten Ziel bei: Änderung des Zielwerts, wenn nur dieser Hebel auf "
+        "seine Referenz (m = 0) gesetzt wird. Positiv: der Hebel hilft dem Ziel.",
+        "en": "How much each lever contributes to each hard target: change of the target value when only this lever is "
+        "set to its reference (m = 0). Positive: the lever helps the target.",
+    },
+    "h_chips": {
+        "de": "Alle Ziele mit Abstand zum Ziel in Klammern. Mit der Maus auf ein Ziel zeigen, um seine Marke in den "
+        "Grafiken hervorzuheben (und umgekehrt).",
+        "en": "All targets with the margin in brackets. Point at a target to highlight its marker in the charts (and "
+        "vice versa).",
+    },
+    "h_col_target": {"de": "Zielwert im Zieljahr.", "en": "Target value in the target year."},
+    "h_col_model": {
+        "de": "Modellwert im zentralen Lauf (aktuelle Einstellung, gewähltes Klimamodell, zentrale Reaktion).",
+        "en": "Model value in the central run (current setting, chosen climate member, central response).",
+    },
+    "h_col_margin": {
+        "de": "Abstand zum Ziel in der Einheit des Ziels; positiv: erreicht, negativ: verfehlt.",
+        "en": "Distance to the target in the target's unit; positive: met, negative: missed.",
+    },
+    "h_col_band": {
+        "de": "Reserve, wenn die Menschen schwächer bzw. stärker reagieren (Reaktionsband).",
+        "en": "Margin when people respond more weakly or more strongly (response band).",
+    },
+    "h_col_climate": {
+        "de": "Kleinste Reserve über alle Klimamodelle und Szenarien (Klimaband).",
+        "en": "Lowest margin over all climate models and scenarios (climate band).",
+    },
+    "h_kind": {
+        "de": "hart: die Rückrechnung muss es erreichen; berichtet: zur Information.",
+        "en": "hard: the backcast must meet it; reported: for information.",
+    },
+    "kind": {"de": "Art", "en": "Kind"},
+    "status": {"de": "Status", "en": "Status"},
+    "hard_targets": {"de": "Harte Ziele", "en": "Hard targets"},
+    "reported_targets": {"de": "Berichtete Ziele", "en": "Reported targets"},
+    "gap_id": {"de": "Nr.", "en": "ID"},
+    "gap_area": {"de": "Bereich", "en": "Area"},
+    "gap_item": {"de": "Annahme bzw. fehlende Größe", "en": "Assumption or missing quantity"},
+    "gap_current_value": {"de": "Derzeit im Modell", "en": "Currently in the model"},
+    "gap_tag": {"de": "Herkunft", "en": "Evidence"},
+    "gap_importance": {"de": "Bedeutung", "en": "Importance"},
+    "gap_informant": {"de": "Mögliche Auskunftgeber", "en": "Possible informants"},
+    "gap_question": {"de": "Frage", "en": "Question"},
+    "h_gap_tag": {
+        "de": "D = Daten Wien, L = Literatur oder amtliche Quelle, T = aus Tallinn/KNOWING übernommen, A = Annahme; "
+        "‚gap' = Daten fehlen.",
+        "en": "D = Vienna data, L = literature or official source, T = taken over from Tallinn/KNOWING, A = assumption; "
+        "'gap' = data missing.",
+    },
+    "imp_high": {"de": "hoch", "en": "high"},
+    "imp_medium": {"de": "mittel", "en": "medium"},
+    "imp_low": {"de": "gering", "en": "low"},
+    "area_mobility": {"de": "Mobilität", "en": "mobility"},
+    "area_energy": {"de": "Energie", "en": "energy"},
+    "area_heat_health": {"de": "Hitze und Gesundheit", "en": "heat and health"},
+    "area_strategy": {"de": "Strategie", "en": "strategy"},
+    "target_value": {"de": "Zielwert", "en": "Target value"},
     "met_legend": {"de": "Ziel erreicht", "en": "target met"},
     "missed_legend": {"de": "Ziel verfehlt", "en": "target missed"},
     "no_climate": {
@@ -176,6 +237,11 @@ def t(key: str, lang: str) -> str:
     return tr(TEXT.get(key, key), lang)
 
 
+def target_id(tg: TargetSpec) -> str:
+    """Key that links a target's text and its chart marker (see assets/target_link.js)."""
+    return f"{tg.quantity}|{tg.year}"
+
+
 def _layout(fig: go.Figure, title: str, unit: str = "") -> go.Figure:
     fig.update_layout(
         title={"text": title, "font": {"size": 14, "color": INK}, "x": 0, "xanchor": "left"},
@@ -185,7 +251,7 @@ def _layout(fig: go.Figure, title: str, unit: str = "") -> go.Figure:
         margin={"l": 56, "r": 16, "t": 40, "b": 36},
         hovermode="x unified",
         legend={"orientation": "h", "y": -0.18, "x": 0},
-        height=300,
+        height=320,
     )
     fig.update_xaxes(showgrid=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS)
     fig.update_yaxes(gridcolor=GRID, zeroline=False, title_text=unit, title_font={"size": 11})
@@ -273,6 +339,7 @@ def fig_series(
                         "line": {"color": colour, "width": 2},
                     },
                     text=[t("hard" if pts[i].hard else "reported", lang) for i in idx],
+                    customdata=[target_id(pts[i]) for i in idx],
                     hovertemplate="%{y:.1f} (%{text})<extra>" + t(key, lang) + "</extra>",
                 )
             )
@@ -295,9 +362,9 @@ def fig_stack(
                 marker={"color": SERIES[i % len(SERIES)], "line": {"color": "#ffffff", "width": 2}},
             )
         )
-    fig.update_layout(barmode="stack", bargap=0.35, legend={"traceorder": "normal"})
+    fig.update_layout(barmode="stack", bargap=0.3, legend={"traceorder": "normal"})
     _layout(fig, title, unit)
-    fig.update_layout(height=440)
+    fig.update_layout(hovermode="x")
     return fig
 
 
@@ -385,7 +452,7 @@ def status_rows(status: pd.DataFrame, targets: list[TargetSpec], lang: str) -> l
                 return f"{v * tg.scale:,.3g}{unit}"
 
             def mfmt(v, tg=tg):
-                return f"{v * tg.scale:+,.3g}" + (" pp" if tg.unit == "%" else "")
+                return f"{v * tg.scale:+,.1f} pp" if tg.unit == "%" else f"{v * tg.scale:+,.3g}"
 
         met = is_met(r.margin, tg)
         row = {
@@ -398,6 +465,8 @@ def status_rows(status: pd.DataFrame, targets: list[TargetSpec], lang: str) -> l
             "margin": mfmt(r.margin),
             "status": ("✓ " + t("met", lang)) if met else ("✗ " + t("missed", lang)),
             "met": bool(met),
+            "hard": tg.hard,
+            "id": target_id(tg),
         }
         for c in status.columns:
             if c.startswith("margin_") and not pd.isna(r[c]):
@@ -522,12 +591,29 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         g = adapter.data_gaps
         if g is None or g.empty:
             return html.Div()
-        used = {x for lv in adapter.levers for x in lv.gaps}
-        g = g[g.id.isin(used)] if used else g
-        head = ["id", "item", "current_value", "importance", "informant"]
+        head = [
+            h for h in ("id", "area", "item", "current_value", "tag", "importance", "informant") if h in g
+        ]
+        if lg == "de" and "question_de" in g:
+            head.append("question_de")
+
+        def cell(r, h):
+            v = r.get(f"{h}_{lg}") if f"{h}_{lg}" in r and not pd.isna(r.get(f"{h}_{lg}")) else r[h]
+            if h in ("importance", "area"):
+                key = ("imp_" if h == "importance" else "area_") + str(v).replace("-", "_")
+                v = t(key, lg) if key in TEXT else v
+            return html.Td(str(v), style={**CELL, "verticalAlign": "top"})
+
+        def th(h):
+            key = "gap_question" if h == "question_de" else f"gap_{h}"
+            return html.Th(
+                [t(key, lg), info(t("h_gap_tag", lg)) if h == "tag" else ""],
+                style={**CELL, "fontWeight": 600},
+            )
+
         return html.Table(
-            [html.Thead(html.Tr([html.Th(h, style=CELL) for h in head]))]
-            + [html.Tr([html.Td(str(r[h]), style=CELL) for h in head]) for _, r in g.iterrows()],
+            [html.Thead(html.Tr([th(h) for h in head]))]
+            + [html.Tr([cell(r, h) for h in head]) for _, r in g.iterrows()],
             style=TABLE,
         )
 
@@ -595,15 +681,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     children=[
                         html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
                         html.Div(id="status-line", style={"margin": "8px 0"}),
-                        dcc.Loading(
-                            html.Div(
-                                id="overview-graphs",
-                                style={
-                                    "display": "grid",
-                                    "gridTemplateColumns": "repeat(auto-fit, minmax(420px, 1fr))",
-                                },
-                            )
-                        ),
+                        dcc.Loading(html.Div(id="overview-graphs")),
                     ],
                 ),
                 dcc.Tab(
@@ -626,7 +704,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     label=t("tab_contrib", lg),
                     value="contrib",
                     children=[
-                        html.P(t("contrib_note", lg), style=INTRO),
+                        html.P([t("intro_contrib", lg), info(t("contrib_note", lg))], style=INTRO),
                         html.Button(t("compute", lg), id="contrib-run"),
                         dcc.Loading(html.Div(id="contrib-graphs")),
                     ],
@@ -764,43 +842,59 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         central, band_runs, climate = results(mults, opts, bands)
         status = target_status(central, adapter.targets, band_runs, climate)
         rows = status_rows(status, adapter.targets, lg)
-        hard = [r for r in rows if r["kind"] == t("hard", lg)]
-        tiles = [
-            html.Span(
+
+        def target_chip(r):
+            colour = GOOD if r["met"] else CRITICAL
+            return html.Span(
                 f"{r['status']}: {r['label']} {r['year']} ({r['margin']})",
+                className="tgt-chip",
+                title=tr(adapter.help.get(r["quantity"]), lg) or None,
+                **{"data-target": r["id"]},
                 style={
-                    "border": f"1px solid {GOOD if r['met'] else CRITICAL}",
+                    "border": f"1px {'solid' if r['hard'] else 'dashed'} {colour}",
                     "borderRadius": "8px",
                     "padding": "2px 8px",
                     "marginRight": "6px",
                     "fontSize": "12px",
                     "display": "inline-block",
                     "marginBottom": "4px",
+                    "cursor": "default",
                 },
             )
-            for r in hard
-        ]
-        graphs = [
-            graph(
-                fig_series(s, central, lg, band_runs, adapter.references, adapter.targets),
-                " ".join(x for x in (tr(s.help, lg), t("h_targets_marker", lg)) if x),
+
+        tiles = []
+        for flag, key in ((True, "hard_targets"), (False, "reported_targets")):
+            sel = [r for r in rows if r["hard"] == flag]
+            if sel:
+                tiles.append(
+                    html.Div(
+                        [html.Span(t(key, lg) + ": ", style={"fontSize": "12px", "fontWeight": 600})]
+                        + [target_chip(r) for r in sel]
+                        + ([info(t("h_chips", lg))] if flag else [])
+                    )
+                )
+        series = {s.quantity: s for s in adapter.pathways}
+
+        def chart(k):
+            if k in series:
+                s = series[k]
+                return graph(
+                    fig_series(s, central, lg, band_runs, adapter.references, adapter.targets),
+                    " ".join(x for x in (tr(s.help, lg), t("h_targets_marker", lg)) if x),
+                )
+            parts = adapter.stacks[k]
+            title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
+            return graph(
+                fig_stack(parts, central, title, lg, tr(parts[0].unit, lg)), tr(adapter.help.get(k), lg)
             )
-            for s in adapter.pathways
-        ]
-        graphs += [
-            graph(
-                fig_stack(
-                    parts,
-                    central,
-                    tr(adapter.sectors.get(k, k), lg) if k in adapter.sectors else k,
-                    lg,
-                    tr(parts[0].unit, lg),
-                ),
-                tr(adapter.help.get(k), lg),
-                wide=True,
-            )
-            for k, parts in adapter.stacks.items()
-        ]
+
+        sections = adapter.sections or [({}, [s.quantity for s in adapter.pathways] + list(adapter.stacks))]
+        grid = {"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(420px, 1fr))"}
+        graphs = []
+        for title, ks in sections:
+            if tr(title, lg):
+                graphs.append(html.H4(tr(title, lg), style={"margin": "14px 0 2px 0", "color": INK}))
+            graphs.append(html.Div([chart(k) for k in ks if k in series or k in adapter.stacks], style=grid))
         cols = (
             ["label", "year", "kind", "target", "model", "margin"]
             + [f"margin_{b}" for b in adapter.response_bands if any(f"margin_{b}" in r for r in rows)]
@@ -810,17 +904,36 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         names = {
             "label": t("target", lg),
             "year": t("year", lg),
-            "kind": "",
-            "target": t("target", lg),
+            "kind": t("kind", lg),
+            "target": t("target_value", lg),
             "model": t("model", lg) + " (" + t("central", lg) + ")",
             "margin": t("margin", lg),
-            "status": "",
+            "status": t("status", lg),
             "margin_climate_min": t("margin", lg) + ": " + t("climate_min", lg),
         }
         for b in adapter.response_bands:
             names[f"margin_{b}"] = f"{t('margin', lg)}: {t('band_' + b, lg)}"
+        heads = {
+            "kind": "h_kind",
+            "target": "h_col_target",
+            "model": "h_col_model",
+            "margin": "h_col_margin",
+            "margin_climate_min": "h_col_climate",
+            **{f"margin_{b}": "h_col_band" for b in adapter.response_bands},
+        }
         table = html.Table(
-            [html.Thead(html.Tr([html.Th(names.get(c, c), style=CELL) for c in cols]))]
+            [
+                html.Thead(
+                    html.Tr(
+                        [
+                            html.Th(
+                                [names.get(c, c), info(t(heads[c], lg)) if c in heads else ""], style=CELL
+                            )
+                            for c in cols
+                        ]
+                    )
+                )
+            ]
             + [
                 html.Tr(
                     [
@@ -930,5 +1043,6 @@ __all__ = [
     "fig_climate",
     "fig_contributions",
     "status_rows",
+    "target_id",
     "MILESTONES",
 ]

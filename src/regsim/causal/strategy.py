@@ -636,6 +636,25 @@ def check_outcomes(results: pd.DataFrame, strategy: StrategyFile) -> pd.DataFram
     return pd.DataFrame(rows)
 
 
+def _mode_km(mm, mods, pkm_method: str = "centroid") -> np.ndarray:
+    """Passenger-km per day [year, mode, zone] with the trip lengths of the mobility model's summary."""
+    trips = mm.trips.sum(axis=4)  # [year, mode, length class, zone]
+    km = np.zeros((trips.shape[0], trips.shape[1], trips.shape[3]))
+    by_mode = getattr(mm.m, "trip_length_by_mode", None)
+    specific = getattr(mm, "trip_length_mode_specific", None)
+    for zone, zi in mods.TT_IDX.items():
+        for length, li in mods.TL_IDX.items():
+            for mode, mi in mods.MODE_IDX.items():
+                if pkm_method == "mode_specific" and specific is not None:
+                    d = specific[zone][mode]
+                elif by_mode:
+                    d = by_mode[zone][length][mi]
+                else:
+                    d = mm.trip_length_centroid[zone][length]
+                km[:, mi, zi] += trips[:, mi, li, zi] * d
+    return km
+
+
 def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "centroid") -> pd.DataFrame:
     """Outcome quantities of one SD run (index year) for `check_outcomes` and `solve_strategy`: trip shares of
     the residents (internal zone; car = driver and passenger), car trips across the city boundary (origin-
@@ -669,9 +688,16 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         },
         index=pd.Index(years, name="year"),
     )
-    # modal split of the residents' trips by mode, final energy by sector (GWh)
+    # modal split by mode: residents' trips (internal zone), commuters' trips (origin-destination zone), all trips
+    # and all passenger-km; final energy by sector (GWh)
+    total = internal + od
+    km = _mode_km(mm, mods, pkm_method).sum(axis=2)
     for mode, i in mods.MODE_IDX.items():
-        out[f"trip_share_mode_{mode.lower().replace(' ', '_')}"] = internal[:, i] / internal.sum(axis=1)
+        key = mode.lower().replace(" ", "_")
+        out[f"trip_share_mode_{key}"] = internal[:, i] / internal.sum(axis=1)
+        out[f"trip_share_od_mode_{key}"] = od[:, i] / od.sum(axis=1)
+        out[f"trip_share_all_mode_{key}"] = total[:, i] / total.sum(axis=1)
+        out[f"km_share_mode_{key}"] = km[:, i] / km.sum(axis=1)
     for sector in ("households", "services", "industry", "transport"):
         out[f"final_energy_{sector}"] = np.asarray(ed[f"total_{sector}"], dtype=float)
     ef_other = cfg.energy_supply.fuel_ef_other_t_per_gwh / 1000

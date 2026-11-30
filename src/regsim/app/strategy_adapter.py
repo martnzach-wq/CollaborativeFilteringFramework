@@ -87,6 +87,7 @@ class StrategyAdapter:
     references: dict[str, dict] = {}  # name -> {"label": Text, "results": DataFrame}
     data_gaps: pd.DataFrame | None = None  # columns id, item, current_value, importance, informant
     help: dict[str, Text] = {}  # tooltips by key: preset names, option keys, stack keys, target quantities
+    sections: list[tuple[Text, list[str]]] = []  # overview sections: title, pathway quantities and stack keys
 
     def defaults(self) -> dict[str, float]:
         return {lv.key: 1.0 for lv in self.levers}
