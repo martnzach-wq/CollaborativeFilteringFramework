@@ -719,6 +719,7 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         + np.asarray(ed["hh_other_fossil"])
         + np.asarray(ed["service_fossil"])
     ) / buildings
+    out["cooling_electricity_gwh"] = np.asarray(ed.get("hh_cooling_electric", np.zeros(len(years))), dtype=float)
     out["electricity_demand_twh"] = np.asarray(ed["ED_CoreElectricityDemand"]) / 1000
     out["district_heat_demand_twh"] = (
         np.asarray(ed["hh_heating_dh"])
@@ -742,7 +743,9 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
     if hh_mod is not None and getattr(cfg, "heat_health", None) is not None:
         hh = hh_mod.run_heat_health(cfg, population=dict(zip(years, pop, strict=True)))
         cols = ["heat_deaths", "heat_days", "ac_share", "cooled_share", "shaded_share", "hap_level"]
-        out = out.join(hh[cols])
+        extra = ["heat_deaths_0-64", "heat_deaths_65-74", "heat_deaths_75+", "tropical_nights", "dc_share"]
+        extra += ["care_cooled_share", "cool_zone_places"]
+        out = out.join(hh[cols + [c for c in extra if c in hh.columns]])
         out["heat_deaths_per_100k"] = out["heat_deaths"] / out["population"] * 1e5
     return out
 

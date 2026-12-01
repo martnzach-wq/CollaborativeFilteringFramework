@@ -13,7 +13,7 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 | `levers` | `LeverSpec`: key (backcast group), sector, label, bounds, effect class (D63), confidence, the strategy level in natural units, ids of the data-gap register, help text |
 | `presets` | named multipliers and options, e.g. the backcast solutions (D64) |
 | `targets` | `TargetSpec`: quantity, year, value, change against a year or level, bound (max / min), hard or reported |
-| `pathways`, `stacks` | series of the main charts and stacked compositions at milestone years |
+| `pathways`, `stacks`, `lines` | series of the main charts (with targets and reference), stacked compositions at milestone years, and charts with several series over the years (`stacked_lines`: drawn as stacked areas) |
 | `help` | tooltips by key (preset names, option keys, stack keys, target quantities); `SeriesSpec.help` for the charts |
 | `facets`, `tags` | groupings of the overview (`Facet`: key, label, ordered sections, sections open on load) and, per chart key (pathway quantity or stack key), its section in each facet (one value or several); the page offers a switch between facets, untagged charts go to "Other" |
 | `sections` | fixed overview sections, used when there are no facets |
@@ -28,8 +28,8 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
 
 1. **Overview:** status of all targets (icon and text; hard solid, reported dashed), then the sections of pathways
    with target markers (filled: hard, open: reported; green when met, red when missed) and the reference, and the
-   stacked compositions at the milestone years, two charts per row, in collapsible sections of the chosen grouping
-   (`overview_sections`). A target's text and its marker are linked:
+   stacked compositions at the milestone years, in collapsible sections of the chosen grouping
+   (`overview_sections`). All charts have the same width (columns of at least 420 px). A target's text and its marker are linked:
    pointing at one highlights the other (`assets/target_link.js`; markers carry the target id as `customdata`).
 2. **Targets and margins:** per target and year the central value and margin, the margins in each response band and
    the lowest margin over the climate members; met within the solver tolerance.
@@ -48,6 +48,21 @@ view opens with a short introduction. Languages: German and English, switchable.
 
 `create_strategy_app(adapter, lang="de").run()` for local use; `app.server` is the WSGI application for a server
 (one worker process, the adapter holds the model; access protection in front of it).
+
+## Grouping across the views
+
+The grouping switch sits above the tabs and applies to every view that shows charts or targets:
+
+| View | Grouped items | Tags taken from |
+|---|---|---|
+| overview | pathways, stacks, line charts | the chart key |
+| targets and margins | table rows, with a section row per group | the target's quantity |
+| bands | pathways with the response band, series with a climate band | the series' quantity |
+| lever contributions | one chart per hard target | the target's quantity |
+| compare | pathways | the series' quantity |
+
+The data-gap register stays one table: its entries are assumptions behind the levers, not outputs, and are ordered by
+area.
 
 ## Adding outputs
 

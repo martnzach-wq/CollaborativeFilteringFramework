@@ -91,6 +91,8 @@ class StrategyAdapter:
     targets: list[TargetSpec] = []
     pathways: list[SeriesSpec] = []  # main charts (one per series)
     stacks: dict[str, list[SeriesSpec]] = {}  # stacked composition charts (title key -> parts)
+    lines: dict[str, list[SeriesSpec]] = {}  # charts with several lines over the years (title key -> series)
+    stacked_lines: tuple[str, ...] = ()  # keys of `lines` drawn as stacked areas (parts of a total)
     options: list[OptionSpec] = []
     response_bands: tuple[str, ...] = ()  # option values of the response band, e.g. ("weak", "strong")
     climate_series: list[SeriesSpec] = []  # series with a climate band
@@ -128,30 +130,42 @@ OTHER: Text = {"de": "Weitere", "en": "Other"}
 
 def chart_keys(adapter: StrategyAdapter) -> list[str]:
     """Keys of the overview charts (pathway quantities and stack keys) in the order the adapter tags them."""
-    known = [s.quantity for s in adapter.pathways] + list(adapter.stacks)
+    known = [s.quantity for s in adapter.pathways] + list(adapter.stacks) + list(adapter.lines)
     return [k for k in adapter.tags if k in known] + [k for k in known if k not in adapter.tags]
 
 
 def overview_sections(
-    adapter: StrategyAdapter, facet: str | None = None
+    adapter: StrategyAdapter, facet: str | None = None, keys: list[str] | None = None
 ) -> list[tuple[Text, list[str], bool]]:
-    """Sections of the overview as (title, chart keys, open). With facets, a chart goes into every section its
-    tags name for the chosen facet (untagged charts into "Other", closed); without, the fixed `sections`, open."""
-    keys = chart_keys(adapter)
+    """Sections as (title, keys, open). With facets, a key goes into every section its tags name for the chosen
+    facet (untagged keys into "Other", closed); without, the fixed `sections`, open. ``keys`` (default: the
+    overview charts) may carry a prefix, "prefix:key"; the tags of the part after the last ":" apply, so that the
+    other views (bands, contributions, comparison, target table) are grouped like the overview."""
+    keys = chart_keys(adapter) if keys is None else list(keys)
+
+    def tags(k: str) -> dict:  # keys of other views carry a prefix, "prefix:key"
+        return adapter.tags.get(k.rsplit(":", 1)[-1], {})
+
     f = next((x for x in adapter.facets if x.key == facet), adapter.facets[0] if adapter.facets else None)
     if f is None:
-        secs = adapter.sections or [({}, keys)]
-        return [(title, [k for k in ks if k in keys], True) for title, ks in secs]
+        if not adapter.sections:
+            return [({}, keys, True)]
+        out = [
+            (title, [k for k in keys if k.rsplit(":", 1)[-1] in ks], True) for title, ks in adapter.sections
+        ]
+        placed = {k for _, ks, _ in out for k in ks}
+        rest = [k for k in keys if k not in placed]
+        return [x for x in out if x[1]] + ([(OTHER, rest, False)] if rest else [])
     out = []
     for value, title in f.values:
         ks = []
         for k in keys:
-            v = adapter.tags.get(k, {}).get(f.key)
+            v = tags(k).get(f.key)
             if v == value or (isinstance(v, tuple) and value in v):
                 ks.append(k)
         if ks:
             out.append((title, ks, value in f.open))
-    rest = [k for k in keys if f.key not in adapter.tags.get(k, {})]
+    rest = [k for k in keys if f.key not in tags(k)]
     if rest:
         out.append((OTHER, rest, False))
     return out

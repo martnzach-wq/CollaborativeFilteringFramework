@@ -237,6 +237,9 @@ TEXT = {
     },
 }
 INTRO = {"fontSize": "12px", "color": INK2, "margin": "8px 0"}
+# equally wide charts: as many columns of at least 420 px as fit; a lone chart keeps its column width
+GRID_STYLE = {"display": "grid", "gridTemplateColumns": "repeat(auto-fill, minmax(420px, 1fr))"}
+SUMMARY = {"fontWeight": 600, "fontSize": "16px", "cursor": "pointer", "margin": "10px 0 4px"}
 TABLE = {"fontSize": "12px", "borderCollapse": "collapse", "width": "100%"}
 CELL = {"padding": "3px 8px", "borderBottom": f"1px solid {GRID}", "textAlign": "left"}
 EFFECT_COLOUR = {"modelled": SERIES[0], "stated effect": SERIES[6], "exogenous path": "#8a8984"}
@@ -375,6 +378,34 @@ def fig_stack(
     _layout(fig, title, unit)
     fig.update_layout(hovermode="x")
     return fig
+
+
+def fig_lines(
+    parts: list[SeriesSpec],
+    central: pd.DataFrame,
+    title: str,
+    lang: str,
+    unit: str = "",
+    stacked: bool = False,
+) -> go.Figure:
+    """Several series over the years: lines in the categorical order, or stacked areas for parts of a total."""
+    fig = go.Figure()
+    for i, p in enumerate(parts):
+        if p.quantity not in central.columns:
+            continue
+        y = display(central, p).dropna()
+        colour = SERIES[i % len(SERIES)]
+        fig.add_trace(
+            go.Scatter(
+                x=list(y.index),
+                y=y.values,
+                name=tr(p.label, lang),
+                line={"color": colour, "width": 1 if stacked else 2},
+                **({"stackgroup": "one", "fillcolor": colour} if stacked else {}),
+            )
+        )
+    fig.update_layout(legend={"traceorder": "normal"})
+    return _layout(fig, title, unit)
 
 
 def fig_climate(spec: SeriesSpec, climate: pd.DataFrame, central: pd.DataFrame, lang: str) -> go.Figure:
@@ -626,7 +657,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             style=TABLE,
         )
 
-    def page(lg: str, mults: dict, opts: dict):
+    def page(lg: str, mults: dict, opts: dict, facet: str | None = None):
         option_controls = [
             html.Div(
                 [
@@ -680,6 +711,21 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 "marginBottom": "8px",
             },
         )
+        grouping = html.Div(
+            [
+                html.Span(t("group_by", lg) + " ", style={"fontSize": "12px", "fontWeight": 600}),
+                dcc.RadioItems(
+                    id="facet",
+                    options=[{"label": tr(f.label, lg), "value": f.key} for f in adapter.facets],
+                    value=facet or (adapter.facets[0].key if adapter.facets else None),
+                    inline=True,
+                    style={"display": "inline-block", "fontSize": "12px"},
+                    inputStyle={"marginLeft": "10px", "marginRight": "4px"},
+                ),
+                info(t("h_group_by", lg)),
+            ],
+            style={"margin": "0 0 6px 0", "display": "flex" if len(adapter.facets) > 1 else "none"},
+        )
         tabs = dcc.Tabs(
             id="tabs",
             value="overview",
@@ -690,28 +736,6 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     children=[
                         html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
                         html.Div(id="status-line", style={"margin": "8px 0"}),
-                        html.Div(
-                            [
-                                html.Span(
-                                    t("group_by", lg) + " ", style={"fontSize": "12px", "fontWeight": 600}
-                                ),
-                                dcc.RadioItems(
-                                    id="facet",
-                                    options=[
-                                        {"label": tr(f.label, lg), "value": f.key} for f in adapter.facets
-                                    ],
-                                    value=adapter.facets[0].key if adapter.facets else None,
-                                    inline=True,
-                                    style={"display": "inline-block", "fontSize": "12px"},
-                                    inputStyle={"marginLeft": "10px", "marginRight": "4px"},
-                                ),
-                                info(t("h_group_by", lg)),
-                            ],
-                            style={
-                                "margin": "8px 0",
-                                "display": "flex" if len(adapter.facets) > 1 else "none",
-                            },
-                        ),
                         dcc.Loading(html.Div(id="overview-graphs")),
                     ],
                 ),
@@ -779,7 +803,9 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                                 "borderRight": f"1px solid {GRID}",
                             },
                         ),
-                        html.Div(tabs, style={"flex": "1 1 auto", "paddingLeft": "12px", "minWidth": 0}),
+                        html.Div(
+                            [grouping, tabs], style={"flex": "1 1 auto", "paddingLeft": "12px", "minWidth": 0}
+                        ),
                     ],
                     style={"display": "flex"},
                 ),
@@ -812,10 +838,11 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         Input("lang-pick", "value"),
         State("mults", "data"),
         State("opts", "data"),
+        State("facet", "value"),
         prevent_initial_call=True,
     )
-    def _language(lg, mults, opts):
-        return page(lg, mults, opts), lg
+    def _language(lg, mults, opts, facet):
+        return page(lg, mults, opts, facet), lg
 
     @app.callback(
         Output({"type": "lever", "key": ALL}, "value"),
@@ -864,9 +891,33 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     def chart_figure(k: str, central, band_runs, lg: str) -> go.Figure:
         if k in series:
             return fig_series(series[k], central, lg, band_runs, adapter.references, adapter.targets)
-        parts = adapter.stacks[k]
         title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
+        if k in adapter.lines:
+            parts = adapter.lines[k]
+            return fig_lines(parts, central, title, lg, tr(parts[0].unit, lg), k in adapter.stacked_lines)
+        parts = adapter.stacks[k]
         return fig_stack(parts, central, title, lg, tr(parts[0].unit, lg))
+
+    def sectioned(facet, keys: list[str], make, lg: str) -> list:
+        """Collapsible sections of the chosen grouping, each a grid of equally wide charts made by make(i, key)."""
+        out = []
+        for i, (title, ks, is_open) in enumerate(overview_sections(adapter, facet, keys)):
+            charts = [c for c in (make(i, k) for k in ks) if c is not None]
+            if not charts:
+                continue
+            if not tr(title, lg):
+                out.append(html.Div(charts, style=GRID_STYLE))
+                continue
+            out.append(
+                html.Details(
+                    [
+                        html.Summary(f"{tr(title, lg)} ({len(charts)})", style=SUMMARY),
+                        html.Div(charts, style=GRID_STYLE),
+                    ],
+                    open=is_open,
+                )
+            )
+        return out
 
     def chart_help(k: str, lg: str) -> str:
         if k in series:
@@ -884,44 +935,16 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     def _overview(facet, mults, opts, bands, lg):
         """Sections of the overview for the chosen grouping, collapsible; the charts are refreshed by _update."""
         central, band_runs, _ = results(mults, opts, bands)
-        grid = {"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(420px, 1fr))"}
-        out = []
-        for i, (title, ks, is_open) in enumerate(overview_sections(adapter, facet)):
-            charts = [
-                graph(
-                    chart_figure(k, central, band_runs, lg),
-                    chart_help(k, lg),
-                    {"type": "ov-fig", "key": f"{i}:{k}"},
-                )
-                for k in ks
-            ]
-            if not tr(title, lg):
-                out.append(html.Div(charts, style=grid))
-                continue
-            out.append(
-                html.Details(
-                    [
-                        html.Summary(
-                            f"{tr(title, lg)} ({len(ks)})",
-                            style={
-                                "fontWeight": 600,
-                                "fontSize": "16px",
-                                "cursor": "pointer",
-                                "margin": "10px 0 4px",
-                            },
-                        ),
-                        html.Div(charts, style=grid),
-                    ],
-                    open=is_open,
-                )
-            )
-        return out
+
+        def make(i, k):
+            fig = chart_figure(k, central, band_runs, lg)
+            return graph(fig, chart_help(k, lg), {"type": "ov-fig", "key": f"{i}:{k}"})
+
+        return sectioned(facet, chart_keys(adapter), make, lg)
 
     @app.callback(
         Output("status-line", "children"),
         Output({"type": "ov-fig", "key": ALL}, "figure"),
-        Output("target-table", "children"),
-        Output("band-graphs", "children"),
         Input("mults", "data"),
         Input("opts", "data"),
         Input("bands", "value"),
@@ -964,7 +987,21 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     )
                 )
         figs = {k: chart_figure(k, central, band_runs, lg) for k in chart_keys(adapter)}
-        graphs = [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
+        return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
+
+    @app.callback(
+        Output("target-table", "children"),
+        Input("mults", "data"),
+        Input("opts", "data"),
+        Input("bands", "value"),
+        Input("facet", "value"),
+        State("lang", "data"),
+    )
+    def _table(mults, opts, bands, facet, lg):
+        """Target table, rows grouped by the chosen grouping (a section row before each group)."""
+        central, band_runs, climate = results(mults, opts, bands)
+        status = target_status(central, adapter.targets, band_runs, climate)
+        rows = status_rows(status, adapter.targets, lg)
         cols = (
             ["label", "year", "kind", "target", "model", "margin"]
             + [f"margin_{b}" for b in adapter.response_bands if any(f"margin_{b}" in r for r in rows)]
@@ -991,20 +1028,22 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             "margin_climate_min": "h_col_climate",
             **{f"margin_{b}": "h_col_band" for b in adapter.response_bands},
         }
-        table = html.Table(
-            [
-                html.Thead(
+        by_q: dict[str, list[dict]] = {}
+        for r in rows:
+            by_q.setdefault(r["quantity"], []).append(r)
+        body = []
+        for title, qs, _ in overview_sections(adapter, facet, list(by_q)):
+            if tr(title, lg):
+                body.append(
                     html.Tr(
-                        [
-                            html.Th(
-                                [names.get(c, c), info(t(heads[c], lg)) if c in heads else ""], style=CELL
-                            )
-                            for c in cols
-                        ]
+                        html.Td(
+                            tr(title, lg),
+                            colSpan=len(cols),
+                            style={**CELL, "fontWeight": 600, "background": "#f6f6f4", "paddingTop": "6px"},
+                        )
                     )
                 )
-            ]
-            + [
+            body += [
                 html.Tr(
                     [
                         html.Td(
@@ -1018,50 +1057,87 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                         for c in cols
                     ]
                 )
-                for r in rows
-            ],
+                for q in qs
+                for r in by_q[q]
+            ]
+        return html.Table(
+            [
+                html.Thead(
+                    html.Tr(
+                        [
+                            html.Th(
+                                [names.get(c, c), info(t(heads[c], lg)) if c in heads else ""], style=CELL
+                            )
+                            for c in cols
+                        ]
+                    )
+                )
+            ]
+            + body,
             style=TABLE,
         )
-        band_graphs = [
-            graph(fig_series(s, central, lg, band_runs, None, adapter.targets), tr(s.help, lg))
-            for s in adapter.pathways
-        ]
-        if climate is not None and not climate.empty:
-            band_graphs += [
-                graph(fig_climate(s, climate, central, lg), tr(s.help, lg)) for s in adapter.climate_series
-            ]
-        elif "climate" in (bands or []):
-            band_graphs.append(html.P(t("no_climate", lg)))
-        return tiles, graphs, table, band_graphs
+
+    @app.callback(
+        Output("band-graphs", "children"),
+        Input("mults", "data"),
+        Input("opts", "data"),
+        Input("bands", "value"),
+        Input("facet", "value"),
+        State("lang", "data"),
+    )
+    def _bands(mults, opts, bands, facet, lg):
+        """Pathways with the response band and the series with a climate band, grouped like the overview."""
+        central, band_runs, climate = results(mults, opts, bands)
+        has_climate = climate is not None and not climate.empty
+        clim = {s.quantity: s for s in adapter.climate_series}
+
+        def make(_, k):
+            kind, q = k.split(":", 1)
+            if kind == "climate":
+                return graph(fig_climate(clim[q], climate, central, lg), tr(clim[q].help, lg))
+            fig = fig_series(series[q], central, lg, band_runs, None, adapter.targets)
+            return graph(fig, tr(series[q].help, lg))
+
+        keys = [f"path:{s.quantity}" for s in adapter.pathways]
+        keys += [f"climate:{q}" for q in clim] if has_climate else []
+        out = sectioned(facet, keys, make, lg)
+        if "climate" in (bands or []) and not has_climate:
+            out.append(html.P(t("no_climate", lg)))
+        return out
 
     @app.callback(
         Output("contrib-graphs", "children"),
         Input("contrib-run", "n_clicks"),
         State("mults", "data"),
         State("opts", "data"),
+        State("facet", "value"),
         State("lang", "data"),
         prevent_initial_call=True,
     )
-    def _contrib(_, mults, opts, lg):
-        hard = [tg for tg in adapter.targets if tg.hard]
-        df = contributions(adapter, mults, opts, hard)
+    def _contrib(_, mults, opts, facet, lg):
+        """Contribution charts of the hard targets, grouped like the overview (by the target's quantity)."""
+        hard = {f"{tg.year}:{tg.quantity}": tg for tg in adapter.targets if tg.hard}
+        df = contributions(adapter, mults, opts, list(hard.values()))
         labels = {k: tr(lv.label, lg) for k, lv in levers.items()}
-        return [
-            dcc.Graph(
-                figure=fig_contributions(df, tg.quantity, tg.year, labels, f"{tr(tg.label, lg)} {tg.year}")
-            )
-            for tg in hard
-            if not df[(df.quantity == tg.quantity) & (df.year == tg.year)].empty
-        ]
+
+        def make(_, k):
+            tg = hard[k]
+            if df[(df.quantity == tg.quantity) & (df.year == tg.year)].empty:
+                return None
+            fig = fig_contributions(df, tg.quantity, tg.year, labels, f"{tr(tg.label, lg)} {tg.year}")
+            return graph(fig, tr(adapter.help.get(tg.quantity), lg))
+
+        return sectioned(facet, list(hard), make, lg)
 
     @app.callback(
         Output("compare-out", "children"),
         Input("compare-pick", "value"),
+        Input("facet", "value"),
         State("mults", "data"),
         State("opts", "data"),
         State("lang", "data"),
     )
-    def _compare(picked, mults, opts, lg):
+    def _compare(picked, facet, mults, opts, lg):
         scen = {t("current", lg): (mults, opts)}
         for k in (picked or [])[:3]:
             p = adapter.presets[k]
@@ -1070,8 +1146,9 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 {**default_opts, **p.get("options", {})},
             )
         res = {name: _run(*keys(m, o)) for name, (m, o) in scen.items()}
-        figs = []
-        for s in adapter.pathways:
+
+        def make(_, q):
+            s = series[q]
             fig = go.Figure()
             for i, (name, r) in enumerate(res.items()):
                 y = display(r, s)
@@ -1083,7 +1160,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                         line={"color": SERIES[i % len(SERIES)], "width": 2},
                     )
                 )
-            figs.append(dcc.Graph(figure=_layout(fig, tr(s.label, lg), tr(s.unit, lg))))
+            return graph(_layout(fig, tr(s.label, lg), tr(s.unit, lg)), tr(s.help, lg))
+
         head = [t("levers", lg)] + list(scen)
         body = [
             html.Tr(
@@ -1096,12 +1174,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             [html.Thead(html.Tr([html.Th(h, style=CELL) for h in head]))] + body,
             style={**TABLE, "width": "auto"},
         )
-        return [
-            html.Div(
-                figs, style={"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(420px, 1fr))"}
-            ),
-            table,
-        ]
+        return [*sectioned(facet, [s.quantity for s in adapter.pathways], make, lg), table]
 
     return app
 
@@ -1110,6 +1183,7 @@ __all__ = [
     "create_strategy_app",
     "fig_series",
     "fig_stack",
+    "fig_lines",
     "fig_climate",
     "fig_contributions",
     "status_rows",
