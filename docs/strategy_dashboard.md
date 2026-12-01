@@ -33,8 +33,10 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
    pointing at one highlights the other (`assets/target_link.js`; markers carry the target id as `customdata`).
 2. **Targets and margins:** per target and year the central value and margin, the margins in each response band and
    the lowest margin over the climate members; met within the solver tolerance.
-3. **Bands:** response band as a shaded envelope on the pathways, climate band (min–max, median) on the series that
-   depend on the climate; the two are never merged.
+3. **Bands:** the pathways with the response band (blue) and the climate band (orange, min–max over the climate
+   members) as two separate envelopes, without the reference; series with only a climate band (min–max, median,
+   chosen member). With a band switched on, the overview charts show the same envelopes and the target table adds
+   the margins per response band and of the worst climate member.
 4. **Lever contributions:** one-at-a-time change of each hard target when a lever is set to its reference.
 5. **Compare:** the current setting against up to three presets, pathways and multipliers.
 6. **Assumptions and data gaps:** the register, with columns `<name>_<lang>` used where present.

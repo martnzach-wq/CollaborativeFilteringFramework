@@ -280,8 +280,10 @@ def fig_series(
     bands: dict[str, pd.DataFrame] | None = None,
     references: dict[str, dict] | None = None,
     targets: list[TargetSpec] | None = None,
+    climate: pd.DataFrame | None = None,
 ) -> go.Figure:
-    """A pathway: central line, response band (envelope of the bands), reference lines and target markers."""
+    """A pathway: central line, response band (envelope of the bands), climate band (min-max over the climate
+    members, a separate envelope), reference lines and target markers."""
     fig = go.Figure()
     y = display(central, spec)
     if bands:
@@ -298,6 +300,28 @@ def fig_series(
                 fill="tonexty",
                 fillcolor=BAND_RESP,
                 name=t("band_legend_resp", lang),
+                hoverinfo="skip",
+            )
+        )
+    if climate is not None and not climate.empty and spec.quantity in set(climate.quantity):
+        wide = climate[climate.quantity == spec.quantity].pivot_table(
+            index="year", columns="member", values="value"
+        )
+        members = pd.concat(
+            [display(wide[[m]].rename(columns={m: spec.quantity}), spec) for m in wide], axis=1
+        )
+        clo, chi = members.min(axis=1), members.max(axis=1)
+        fig.add_trace(
+            go.Scatter(x=list(chi.index), y=chi.values, line={"width": 0}, hoverinfo="skip", showlegend=False)
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=list(clo.index),
+                y=clo.values,
+                line={"width": 0},
+                fill="tonexty",
+                fillcolor=BAND_CLIM,
+                name=t("band_legend_clim", lang),
                 hoverinfo="skip",
             )
         )
@@ -888,9 +912,9 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
 
     series = {s.quantity: s for s in adapter.pathways}
 
-    def chart_figure(k: str, central, band_runs, lg: str) -> go.Figure:
+    def chart_figure(k: str, central, band_runs, lg: str, climate=None) -> go.Figure:
         if k in series:
-            return fig_series(series[k], central, lg, band_runs, adapter.references, adapter.targets)
+            return fig_series(series[k], central, lg, band_runs, adapter.references, adapter.targets, climate)
         title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
         if k in adapter.lines:
             parts = adapter.lines[k]
@@ -934,10 +958,10 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     )
     def _overview(facet, mults, opts, bands, lg):
         """Sections of the overview for the chosen grouping, collapsible; the charts are refreshed by _update."""
-        central, band_runs, _ = results(mults, opts, bands)
+        central, band_runs, climate = results(mults, opts, bands)
 
         def make(i, k):
-            fig = chart_figure(k, central, band_runs, lg)
+            fig = chart_figure(k, central, band_runs, lg, climate)
             return graph(fig, chart_help(k, lg), {"type": "ov-fig", "key": f"{i}:{k}"})
 
         return sectioned(facet, chart_keys(adapter), make, lg)
@@ -986,7 +1010,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                         + ([info(t("h_chips", lg))] if flag else [])
                     )
                 )
-        figs = {k: chart_figure(k, central, band_runs, lg) for k in chart_keys(adapter)}
+        figs = {k: chart_figure(k, central, band_runs, lg, climate) for k in chart_keys(adapter)}
         return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
 
     @app.callback(
@@ -1086,16 +1110,17 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         State("lang", "data"),
     )
     def _bands(mults, opts, bands, facet, lg):
-        """Pathways with the response band and the series with a climate band, grouped like the overview."""
+        """Pathways with both bands (separate envelopes, without the reference), and the series that have only a
+        climate band (min-max, median, chosen member), grouped like the overview."""
         central, band_runs, climate = results(mults, opts, bands)
         has_climate = climate is not None and not climate.empty
-        clim = {s.quantity: s for s in adapter.climate_series}
+        clim = {s.quantity: s for s in adapter.climate_series if s.quantity not in series}
 
         def make(_, k):
             kind, q = k.split(":", 1)
             if kind == "climate":
                 return graph(fig_climate(clim[q], climate, central, lg), tr(clim[q].help, lg))
-            fig = fig_series(series[q], central, lg, band_runs, None, adapter.targets)
+            fig = fig_series(series[q], central, lg, band_runs, None, adapter.targets, climate)
             return graph(fig, tr(series[q].help, lg))
 
         keys = [f"path:{s.quantity}" for s in adapter.pathways]
