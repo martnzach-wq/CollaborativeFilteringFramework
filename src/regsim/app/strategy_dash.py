@@ -51,7 +51,6 @@ TEXT = {
     "options": {"de": "Annahmen", "en": "Assumptions"},
     "tab_overview": {"de": "Übersicht", "en": "Overview"},
     "tab_targets": {"de": "Ziele und Reserven", "en": "Targets and margins"},
-    "tab_bands": {"de": "Bandbreiten", "en": "Bands"},
     "tab_contrib": {"de": "Beiträge der Hebel", "en": "Lever contributions"},
     "tab_compare": {"de": "Vergleich", "en": "Compare"},
     "tab_gaps": {"de": "Annahmen und Datenlücken", "en": "Assumptions and data gaps"},
@@ -123,12 +122,16 @@ TEXT = {
         "en": "Loads a setting of all levers, e.g. a backcast solution. The sliders can be changed freely afterwards.",
     },
     "h_bands": {
-        "de": "Reaktionsband: wie stark Menschen auf Maßnahmen reagieren (übertragen aus anderen Städten, schwach bis "
-        "stark); wirkt auf Mobilität und Emissionen. Klimaband: alle Klimamodelle und Emissionsszenarien; wirkt auf "
-        "Hitze. Die beiden werden getrennt gezeigt.",
-        "en": "Response band: how strongly people respond to measures (transferred from other cities, weak to strong); "
-        "acts on mobility and emissions. Climate band: all climate models and emission scenarios; acts on heat. The "
-        "two are shown apart.",
+        "de": "Reaktionsband (blau): wie stark Menschen auf Maßnahmen reagieren (übertragen aus anderen Städten, "
+        "schwach bis stark); wirkt auf Mobilität und darüber auf Verkehrsenergie und Emissionen. Klimaband (orange): "
+        "alle Klimamodelle und Emissionsszenarien; wirkt auf Hitze, Kühl- und Heizbedarf und darüber auf "
+        "Gebäudeemissionen. Beide erscheinen als getrennte Hüllen um die Pfade und als Striche an den Balken; der "
+        "Status der Ziele bezieht sich auf den zentralen Lauf, die Reserven je Band stehen unter Ziele und Reserven.",
+        "en": "Response band (blue): how strongly people respond to measures (transferred from other cities, weak to "
+        "strong); acts on mobility and through it on transport energy and emissions. Climate band (orange): all "
+        "climate models and emission scenarios; acts on heat, cooling and heating demand and through it on building "
+        "emissions. Both appear as separate envelopes around the pathways and as whiskers on the bars; the target "
+        "status refers to the central run, the margins per band are under Targets and margins.",
     },
     "h_targets_marker": {
         "de": "Zielmarken: gefüllt = hartes Ziel, offen = berichtetes Ziel; grün = erreicht, rot = verfehlt "
@@ -138,22 +141,16 @@ TEXT = {
     "intro_overview": {
         "de": "Ergebnisse der aktuellen Einstellung. Oben der Status aller Ziele (hart: durchgezogen, berichtet: "
         "gestrichelt), darunter die Pfade mit Zielmarken und der Referenz ohne Strategie. Zeigt die Maus auf ein Ziel, "
-        "wird seine Marke hervorgehoben, und umgekehrt.",
+        "wird seine Marke hervorgehoben, und umgekehrt. Mit den Bandbreiten (oben) erscheinen Hüllen und Striche.",
         "en": "Results of the current setting. At the top the status of all targets (hard: solid, reported: dashed), "
         "below the pathways with target markers and the reference without strategy. Pointing at a target highlights "
-        "its marker, and vice versa.",
+        "its marker, and vice versa. With the bands (top) envelopes and whiskers appear.",
     },
     "intro_targets": {
         "de": "Reserve = Abstand zum Ziel (positiv: erreicht). Hart = Ziel, auf das die Rückrechnung löst; berichtet = "
         "zur Information. Spalten je Reaktionsband und für das ungünstigste Klimamodell, wenn die Bänder aktiv sind.",
         "en": "Margin = distance to the target (positive: met). Hard = target the backcast solves for; reported = for "
         "information. Columns for each response band and the worst climate member when the bands are on.",
-    },
-    "intro_bands": {
-        "de": "Bänder einschalten (oben bei Bandbreiten). Blau: Reaktionsband um die Pfade. Orange: Spannweite über "
-        "alle Klimamodelle und Szenarien.",
-        "en": "Switch the bands on (top, Bands). Blue: response band around the pathways. Orange: range over all "
-        "climate models and scenarios.",
     },
     "intro_compare": {
         "de": "Vergleicht die aktuelle Einstellung mit bis zu drei Szenarien: Pfade und Hebel-Faktoren.",
@@ -286,9 +283,9 @@ def fig_series(
     members, a separate envelope), reference lines and target markers."""
     fig = go.Figure()
     y = display(central, spec)
-    if bands:
-        env = pd.concat([display(r, spec) for r in bands.values()] + [y], axis=1)
-        lo, hi = env.min(axis=1), env.max(axis=1)
+    env = pd.concat([display(r, spec) for r in (bands or {}).values()] + [y], axis=1)
+    lo, hi = env.min(axis=1), env.max(axis=1)
+    if bands and _visible(lo, hi, y):
         fig.add_trace(
             go.Scatter(x=list(hi.index), y=hi.values, line={"width": 0}, hoverinfo="skip", showlegend=False)
         )
@@ -311,6 +308,12 @@ def fig_series(
             [display(wide[[m]].rename(columns={m: spec.quantity}), spec) for m in wide], axis=1
         )
         clo, chi = members.min(axis=1), members.max(axis=1)
+    if (
+        climate is not None
+        and not climate.empty
+        and spec.quantity in set(climate.quantity)
+        and _visible(clo, chi, y)
+    ):
         fig.add_trace(
             go.Scatter(x=list(chi.index), y=chi.values, line={"width": 0}, hoverinfo="skip", showlegend=False)
         )
@@ -382,26 +385,105 @@ def fig_series(
     return _layout(fig, tr(spec.label, lang), tr(spec.unit, lang))
 
 
+def _visible(lo: pd.Series, hi: pd.Series, y: pd.Series, rel: float = 0.005) -> bool:
+    """A band is drawn (with its legend entry) only where it is wider than 0.5 % of the series' largest value."""
+    scale = float(y.abs().max()) if y.notna().any() else 0.0
+    width = float((hi - lo).max()) if (hi - lo).notna().any() else 0.0
+    return scale > 0 and width > rel * scale
+
+
+def climate_runs(climate: pd.DataFrame | None, quantities: list[str]) -> list[pd.DataFrame]:
+    """The climate band's long table as one result table per member (index year, the given quantities)."""
+    if climate is None or climate.empty:
+        return []
+    sub = climate[climate.quantity.isin(quantities)]
+    return [g.pivot_table(index="year", columns="quantity", values="value") for _, g in sub.groupby("member")]
+
+
+def _band_runs(bands, climate, quantities) -> list[tuple[str, list[pd.DataFrame]]]:
+    """Non-empty band families in drawing order: response band, climate band."""
+    out = []
+    if bands:
+        out.append(("response", list(bands.values())))
+    members = climate_runs(climate, quantities)
+    if members:
+        out.append(("climate", members))
+    return out
+
+
 def fig_stack(
-    parts: list[SeriesSpec], central: pd.DataFrame, title: str, lang: str, unit: str = ""
+    parts: list[SeriesSpec],
+    central: pd.DataFrame,
+    title: str,
+    lang: str,
+    unit: str = "",
+    bands: dict[str, pd.DataFrame] | None = None,
+    climate: pd.DataFrame | None = None,
 ) -> go.Figure:
-    """Composition at the milestone years: stacked bars, categorical slots in fixed order, 2px surface gaps."""
+    """Composition at the milestone years: stacked bars, categorical slots in fixed order, 2px surface gaps. With a
+    band, whiskers at the top of each segment give the range of the cumulative value (e.g. the top of the PT
+    segment of a modal split is the share of walking, cycling and PT): blue the response band, orange the climate
+    band."""
     years = [y for y in MILESTONES if y in central.index]
+    x = [str(y) for y in years]
     fig = go.Figure()
     for i, p in enumerate(parts):
         v = display(central, p).loc[years]
         fig.add_trace(
             go.Bar(
-                x=[str(y) for y in years],
+                x=x,
                 y=v.values,
                 name=tr(p.label, lang),
                 marker={"color": SERIES[i % len(SERIES)], "line": {"color": "#ffffff", "width": 2}},
             )
         )
+    families = _band_runs(bands, climate, [p.quantity for p in parts])
+    for kind, runs in families:
+        colour, width = (C_SCEN, 10) if kind == "response" else (C_CLIM, 5)
+        shown = False
+        for i in range(len(parts)):  # a constant total (shares) has no width and is skipped by _visible
+            top = sum(display(central, p).loc[years] for p in parts[: i + 1])
+            tops = [
+                sum(display(r, p).reindex(years) for p in parts[: i + 1])
+                for r in runs
+                if all(p.quantity in r.columns for p in parts[: i + 1])
+            ]
+            if not tops:
+                continue
+            env = pd.concat(tops, axis=1)
+            if not _visible(env.min(axis=1), env.max(axis=1), top):
+                continue
+            hi, lo = env.max(axis=1) - top, top - env.min(axis=1)
+            fig.add_trace(
+                go.Scatter(
+                    x=x,
+                    y=top.values,
+                    mode="markers",
+                    marker={"size": 1, "color": colour},
+                    error_y={
+                        "type": "data",
+                        "array": hi.clip(lower=0).values,
+                        "arrayminus": lo.clip(lower=0).values,
+                        "color": colour,
+                        "thickness": 2,
+                        "width": width,
+                    },
+                    name=t("band_legend_resp" if kind == "response" else "band_legend_clim", lang),
+                    legendgroup=kind,
+                    showlegend=not shown,
+                    hoverinfo="skip",
+                )
+            )
+            shown = True
     fig.update_layout(barmode="stack", bargap=0.3, legend={"traceorder": "normal"})
     _layout(fig, title, unit)
     fig.update_layout(hovermode="x")
     return fig
+
+
+def _rgba(hex_colour: str, alpha: float) -> str:
+    h = hex_colour.lstrip("#")
+    return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{alpha})"
 
 
 def fig_lines(
@@ -411,14 +493,51 @@ def fig_lines(
     lang: str,
     unit: str = "",
     stacked: bool = False,
+    bands: dict[str, pd.DataFrame] | None = None,
+    climate: pd.DataFrame | None = None,
 ) -> go.Figure:
-    """Several series over the years: lines in the categorical order, or stacked areas for parts of a total."""
+    """Several series over the years: lines in the categorical order, or stacked areas for parts of a total. With a
+    band, each line gets its envelope in its own colour (response band plain, climate band hatched); stacked areas
+    show no band (their total has its own chart)."""
     fig = go.Figure()
+    families = [] if stacked else _band_runs(bands, climate, [p.quantity for p in parts])
+    in_legend: set[str] = set()
     for i, p in enumerate(parts):
         if p.quantity not in central.columns:
             continue
-        y = display(central, p).dropna()
         colour = SERIES[i % len(SERIES)]
+        for kind, runs in families:
+            env = pd.concat([display(r, p) for r in runs if p.quantity in r.columns], axis=1).dropna(
+                how="all"
+            )
+            if env.empty:
+                continue
+            lo, hi = env.min(axis=1), env.max(axis=1)
+            if not _visible(lo, hi, display(central, p)):
+                continue
+            fig.add_trace(
+                go.Scatter(
+                    x=list(hi.index), y=hi.values, line={"width": 0}, hoverinfo="skip", showlegend=False
+                )
+            )
+            fill = {"fillcolor": _rgba(colour, 0.18)}
+            if kind == "climate":
+                fill["fillpattern"] = {"shape": "/", "fgcolor": _rgba(colour, 0.5), "solidity": 0.2}
+            fig.add_trace(
+                go.Scatter(
+                    x=list(lo.index),
+                    y=lo.values,
+                    line={"width": 0},
+                    fill="tonexty",
+                    hoverinfo="skip",
+                    name=t("band_legend_resp" if kind == "response" else "band_legend_clim", lang),
+                    legendgroup=kind,
+                    showlegend=kind not in in_legend,
+                    **fill,
+                )
+            )
+            in_legend.add(kind)
+        y = display(central, p).dropna()
         fig.add_trace(
             go.Scatter(
                 x=list(y.index),
@@ -772,14 +891,6 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     ],
                 ),
                 dcc.Tab(
-                    label=t("tab_bands", lg),
-                    value="bands",
-                    children=[
-                        html.P([t("intro_bands", lg), info(t("h_bands", lg))], style=INTRO),
-                        dcc.Loading(html.Div(id="band-graphs")),
-                    ],
-                ),
-                dcc.Tab(
                     label=t("tab_contrib", lg),
                     value="contrib",
                     children=[
@@ -918,9 +1029,10 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
         if k in adapter.lines:
             parts = adapter.lines[k]
-            return fig_lines(parts, central, title, lg, tr(parts[0].unit, lg), k in adapter.stacked_lines)
+            stacked = k in adapter.stacked_lines
+            return fig_lines(parts, central, title, lg, tr(parts[0].unit, lg), stacked, band_runs, climate)
         parts = adapter.stacks[k]
-        return fig_stack(parts, central, title, lg, tr(parts[0].unit, lg))
+        return fig_stack(parts, central, title, lg, tr(parts[0].unit, lg), band_runs, climate)
 
     def sectioned(facet, keys: list[str], make, lg: str) -> list:
         """Collapsible sections of the chosen grouping, each a grid of equally wide charts made by make(i, key)."""
@@ -1100,35 +1212,6 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             + body,
             style=TABLE,
         )
-
-    @app.callback(
-        Output("band-graphs", "children"),
-        Input("mults", "data"),
-        Input("opts", "data"),
-        Input("bands", "value"),
-        Input("facet", "value"),
-        State("lang", "data"),
-    )
-    def _bands(mults, opts, bands, facet, lg):
-        """Pathways with both bands (separate envelopes, without the reference), and the series that have only a
-        climate band (min-max, median, chosen member), grouped like the overview."""
-        central, band_runs, climate = results(mults, opts, bands)
-        has_climate = climate is not None and not climate.empty
-        clim = {s.quantity: s for s in adapter.climate_series if s.quantity not in series}
-
-        def make(_, k):
-            kind, q = k.split(":", 1)
-            if kind == "climate":
-                return graph(fig_climate(clim[q], climate, central, lg), tr(clim[q].help, lg))
-            fig = fig_series(series[q], central, lg, band_runs, None, adapter.targets, climate)
-            return graph(fig, tr(series[q].help, lg))
-
-        keys = [f"path:{s.quantity}" for s in adapter.pathways]
-        keys += [f"climate:{q}" for q in clim] if has_climate else []
-        out = sectioned(facet, keys, make, lg)
-        if "climate" in (bands or []) and not has_climate:
-            out.append(html.P(t("no_climate", lg)))
-        return out
 
     @app.callback(
         Output("contrib-graphs", "children"),

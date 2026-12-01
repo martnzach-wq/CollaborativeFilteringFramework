@@ -33,13 +33,9 @@ contributions, scenario comparison and the assumptions behind each lever. It is 
    pointing at one highlights the other (`assets/target_link.js`; markers carry the target id as `customdata`).
 2. **Targets and margins:** per target and year the central value and margin, the margins in each response band and
    the lowest margin over the climate members; met within the solver tolerance.
-3. **Bands:** the pathways with the response band (blue) and the climate band (orange, min–max over the climate
-   members) as two separate envelopes, without the reference; series with only a climate band (min–max, median,
-   chosen member). With a band switched on, the overview charts show the same envelopes and the target table adds
-   the margins per response band and of the worst climate member.
-4. **Lever contributions:** one-at-a-time change of each hard target when a lever is set to its reference.
-5. **Compare:** the current setting against up to three presets, pathways and multipliers.
-6. **Assumptions and data gaps:** the register, with columns `<name>_<lang>` used where present.
+3. **Lever contributions:** one-at-a-time change of each hard target when a lever is set to its reference.
+4. **Compare:** the current setting against up to three presets, pathways and multipliers.
+5. **Assumptions and data gaps:** the register, with columns `<name>_<lang>` used where present.
 
 Each lever carries its effect class and confidence as labels, so that a result shows which part the model estimates
 and which part is an input. Colours follow the reference palette of the dataviz method (fixed categorical order,
@@ -51,6 +47,22 @@ view opens with a short introduction. Languages: German and English, switchable.
 `create_strategy_app(adapter, lang="de").run()` for local use; `app.server` is the WSGI application for a server
 (one worker process, the adapter holds the model; access protection in front of it).
 
+## Bands
+
+The two bands are switched on above the tabs and shown in the overview, never merged:
+
+| Chart | Response band (blue) | Climate band (orange) |
+|---|---|---|
+| pathway | envelope of the weak and strong runs | envelope (min–max) over the climate members |
+| stacked bars | whiskers at the top of each segment: range of the cumulative value | the same, narrower whiskers |
+| line chart with several series | envelope in the series' colour | hatched envelope in the series' colour |
+| stacked areas | none (the total has its own pathway) | none |
+
+A band and its legend entry appear only where it is wider than 0.5 % of the series' largest value, so a chart shows
+which uncertainty acts on it. The target status stays with the central run; the target table adds the margins per
+response band and of the worst climate member. The adapter's `run_climate_band` returns every quantity listed in
+`climate_series`.
+
 ## Grouping across the views
 
 The grouping switch sits above the tabs and applies to every view that shows charts or targets:
@@ -59,7 +71,6 @@ The grouping switch sits above the tabs and applies to every view that shows cha
 |---|---|---|
 | overview | pathways, stacks, line charts | the chart key |
 | targets and margins | table rows, with a section row per group | the target's quantity |
-| bands | pathways with the response band, series with a climate band | the series' quantity |
 | lever contributions | one chart per hard target | the target's quantity |
 | compare | pathways | the series' quantity |
 
