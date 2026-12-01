@@ -64,6 +64,16 @@ class SeriesSpec:
 
 
 @dataclass(frozen=True)
+class Facet:
+    """One way of grouping the overview charts, e.g. by theme, by mitigation and adaptation, or by sector."""
+
+    key: str
+    label: Text
+    values: tuple[tuple[str, Text], ...]  # sections in display order: (value, title)
+    open: tuple[str, ...] = ()  # sections shown open when the page loads
+
+
+@dataclass(frozen=True)
 class OptionSpec:
     key: str
     label: Text
@@ -87,7 +97,9 @@ class StrategyAdapter:
     references: dict[str, dict] = {}  # name -> {"label": Text, "results": DataFrame}
     data_gaps: pd.DataFrame | None = None  # columns id, item, current_value, importance, informant
     help: dict[str, Text] = {}  # tooltips by key: preset names, option keys, stack keys, target quantities
-    sections: list[tuple[Text, list[str]]] = []  # overview sections: title, pathway quantities and stack keys
+    sections: list[tuple[Text, list[str]]] = []  # fixed overview sections (used when there are no facets)
+    facets: list[Facet] = []  # groupings of the overview; the first is the default
+    tags: dict[str, dict[str, str | tuple[str, ...]]] = {}  # chart key -> facet key -> section value(s)
 
     def defaults(self) -> dict[str, float]:
         return {lv.key: 1.0 for lv in self.levers}
@@ -109,6 +121,40 @@ class StrategyAdapter:
         lv = next(lv for lv in self.levers if lv.key == key)
         base = tr(lv.level, lang)
         return f"{m:.2f} × {base}" if base else f"{m:.2f} ×"
+
+
+OTHER: Text = {"de": "Weitere", "en": "Other"}
+
+
+def chart_keys(adapter: StrategyAdapter) -> list[str]:
+    """Keys of the overview charts (pathway quantities and stack keys) in the order the adapter tags them."""
+    known = [s.quantity for s in adapter.pathways] + list(adapter.stacks)
+    return [k for k in adapter.tags if k in known] + [k for k in known if k not in adapter.tags]
+
+
+def overview_sections(
+    adapter: StrategyAdapter, facet: str | None = None
+) -> list[tuple[Text, list[str], bool]]:
+    """Sections of the overview as (title, chart keys, open). With facets, a chart goes into every section its
+    tags name for the chosen facet (untagged charts into "Other", closed); without, the fixed `sections`, open."""
+    keys = chart_keys(adapter)
+    f = next((x for x in adapter.facets if x.key == facet), adapter.facets[0] if adapter.facets else None)
+    if f is None:
+        secs = adapter.sections or [({}, keys)]
+        return [(title, [k for k in ks if k in keys], True) for title, ks in secs]
+    out = []
+    for value, title in f.values:
+        ks = []
+        for k in keys:
+            v = adapter.tags.get(k, {}).get(f.key)
+            if v == value or (isinstance(v, tuple) and value in v):
+                ks.append(k)
+        if ks:
+            out.append((title, ks, value in f.open))
+    rest = [k for k in keys if f.key not in adapter.tags.get(k, {})]
+    if rest:
+        out.append((OTHER, rest, False))
+    return out
 
 
 def display(results: pd.DataFrame, s: SeriesSpec) -> pd.Series:

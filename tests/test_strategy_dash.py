@@ -120,3 +120,27 @@ def test_figures_and_app_build():
     assert app.server is not None
     text = str(app.layout)
     assert "Test dashboard" in text and "Pricing" in text and "G1" in text
+
+
+def test_overview_sections_by_facet():
+    from regsim.app.strategy_adapter import Facet, overview_sections
+
+    a = Toy()
+    assert overview_sections(a) == [({}, ["emissions", "mob"], True)]
+    a.facets = [
+        Facet(
+            "goal",
+            {"en": "Goal"},
+            (("mitigation", {"en": "Mitigation"}), ("adaptation", {"en": "Adaptation"})),
+            open=("mitigation",),
+        ),
+        Facet("sector", {"en": "Sector"}, (("transport", {"en": "Transport"}),)),
+    ]
+    a.tags = {
+        "mob": {"goal": "mitigation", "sector": "transport"},
+        "emissions": {"goal": ("mitigation", "adaptation")},
+    }
+    goal = overview_sections(a, "goal")
+    assert [(s[1], s[2]) for s in goal] == [(["mob", "emissions"], True), (["emissions"], False)]
+    sector = overview_sections(a, "sector")
+    assert [s[1] for s in sector] == [["mob"], ["emissions"]] and sector[1][0]["en"] == "Other"

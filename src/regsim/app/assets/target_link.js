@@ -81,3 +81,9 @@
   }
   new MutationObserver(attach).observe(document.documentElement, { childList: true, subtree: true });
 })();
+
+// charts inside a section that was closed when drawn get their size when the section opens
+document.addEventListener("toggle", function (e) {
+  if (e.target.tagName !== "DETAILS" || !e.target.open || !window.Plotly) return;
+  e.target.querySelectorAll(".js-plotly-plot").forEach(function (gd) { window.Plotly.Plots.resize(gd); });
+}, true);

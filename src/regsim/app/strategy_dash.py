@@ -16,9 +16,11 @@ from regsim.app.strategy_adapter import (
     SeriesSpec,
     StrategyAdapter,
     TargetSpec,
+    chart_keys,
     contributions,
     display,
     is_met,
+    overview_sections,
     target_status,
     target_value,
     tr,
@@ -220,6 +222,13 @@ TEXT = {
     "area_heat_health": {"de": "Hitze und Gesundheit", "en": "heat and health"},
     "area_strategy": {"de": "Strategie", "en": "strategy"},
     "target_value": {"de": "Zielwert", "en": "Target value"},
+    "group_by": {"de": "Gliederung nach:", "en": "Group by:"},
+    "h_group_by": {
+        "de": "Dieselben Grafiken, anders gruppiert. Abschnitte lassen sich mit einem Klick auf den Titel auf- und "
+        "zuklappen; eine Grafik kann in mehreren Abschnitten stehen.",
+        "en": "The same charts, grouped differently. Click a section title to open or close it; a chart can appear in "
+        "several sections.",
+    },
     "met_legend": {"de": "Ziel erreicht", "en": "target met"},
     "missed_legend": {"de": "Ziel verfehlt", "en": "target missed"},
     "no_climate": {
@@ -502,16 +511,16 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     def labelled(text: str, help_text: str = "") -> html.Label:
         return html.Label([text, info(help_text) if help_text else ""], style={"fontSize": "12px"})
 
-    def graph(fig, help_text: str = "", wide: bool = False) -> html.Div:
+    def graph(fig, help_text: str = "", gid: dict | None = None) -> html.Div:
         return html.Div(
             [
                 html.Div(
                     info(help_text) if help_text else "",
                     style={"position": "absolute", "right": "18px", "top": "8px", "zIndex": 2},
                 ),
-                dcc.Graph(figure=fig, config={"displaylogo": False}),
+                dcc.Graph(figure=fig, config={"displaylogo": False}, **({"id": gid} if gid else {})),
             ],
-            style={"position": "relative", **({"gridColumn": "1 / -1"} if wide else {})},
+            style={"position": "relative"},
         )
 
     def chip(text: str, colour: str, help_text: str = "") -> html.Span:
@@ -681,6 +690,28 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     children=[
                         html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
                         html.Div(id="status-line", style={"margin": "8px 0"}),
+                        html.Div(
+                            [
+                                html.Span(
+                                    t("group_by", lg) + " ", style={"fontSize": "12px", "fontWeight": 600}
+                                ),
+                                dcc.RadioItems(
+                                    id="facet",
+                                    options=[
+                                        {"label": tr(f.label, lg), "value": f.key} for f in adapter.facets
+                                    ],
+                                    value=adapter.facets[0].key if adapter.facets else None,
+                                    inline=True,
+                                    style={"display": "inline-block", "fontSize": "12px"},
+                                    inputStyle={"marginLeft": "10px", "marginRight": "4px"},
+                                ),
+                                info(t("h_group_by", lg)),
+                            ],
+                            style={
+                                "margin": "8px 0",
+                                "display": "flex" if len(adapter.facets) > 1 else "none",
+                            },
+                        ),
                         dcc.Loading(html.Div(id="overview-graphs")),
                     ],
                 ),
@@ -828,17 +859,76 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         climate = _climate(mk, ok) if "climate" in (bands or []) else None
         return central, band_runs, climate
 
+    series = {s.quantity: s for s in adapter.pathways}
+
+    def chart_figure(k: str, central, band_runs, lg: str) -> go.Figure:
+        if k in series:
+            return fig_series(series[k], central, lg, band_runs, adapter.references, adapter.targets)
+        parts = adapter.stacks[k]
+        title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
+        return fig_stack(parts, central, title, lg, tr(parts[0].unit, lg))
+
+    def chart_help(k: str, lg: str) -> str:
+        if k in series:
+            return " ".join(x for x in (tr(series[k].help, lg), t("h_targets_marker", lg)) if x)
+        return tr(adapter.help.get(k), lg)
+
+    @app.callback(
+        Output("overview-graphs", "children"),
+        Input("facet", "value"),
+        State("mults", "data"),
+        State("opts", "data"),
+        State("bands", "value"),
+        State("lang", "data"),
+    )
+    def _overview(facet, mults, opts, bands, lg):
+        """Sections of the overview for the chosen grouping, collapsible; the charts are refreshed by _update."""
+        central, band_runs, _ = results(mults, opts, bands)
+        grid = {"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(420px, 1fr))"}
+        out = []
+        for i, (title, ks, is_open) in enumerate(overview_sections(adapter, facet)):
+            charts = [
+                graph(
+                    chart_figure(k, central, band_runs, lg),
+                    chart_help(k, lg),
+                    {"type": "ov-fig", "key": f"{i}:{k}"},
+                )
+                for k in ks
+            ]
+            if not tr(title, lg):
+                out.append(html.Div(charts, style=grid))
+                continue
+            out.append(
+                html.Details(
+                    [
+                        html.Summary(
+                            f"{tr(title, lg)} ({len(ks)})",
+                            style={
+                                "fontWeight": 600,
+                                "fontSize": "16px",
+                                "cursor": "pointer",
+                                "margin": "10px 0 4px",
+                            },
+                        ),
+                        html.Div(charts, style=grid),
+                    ],
+                    open=is_open,
+                )
+            )
+        return out
+
     @app.callback(
         Output("status-line", "children"),
-        Output("overview-graphs", "children"),
+        Output({"type": "ov-fig", "key": ALL}, "figure"),
         Output("target-table", "children"),
         Output("band-graphs", "children"),
         Input("mults", "data"),
         Input("opts", "data"),
         Input("bands", "value"),
+        State({"type": "ov-fig", "key": ALL}, "id"),
         State("lang", "data"),
     )
-    def _update(mults, opts, bands, lg):
+    def _update(mults, opts, bands, fig_ids, lg):
         central, band_runs, climate = results(mults, opts, bands)
         status = target_status(central, adapter.targets, band_runs, climate)
         rows = status_rows(status, adapter.targets, lg)
@@ -873,28 +963,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                         + ([info(t("h_chips", lg))] if flag else [])
                     )
                 )
-        series = {s.quantity: s for s in adapter.pathways}
-
-        def chart(k):
-            if k in series:
-                s = series[k]
-                return graph(
-                    fig_series(s, central, lg, band_runs, adapter.references, adapter.targets),
-                    " ".join(x for x in (tr(s.help, lg), t("h_targets_marker", lg)) if x),
-                )
-            parts = adapter.stacks[k]
-            title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
-            return graph(
-                fig_stack(parts, central, title, lg, tr(parts[0].unit, lg)), tr(adapter.help.get(k), lg)
-            )
-
-        sections = adapter.sections or [({}, [s.quantity for s in adapter.pathways] + list(adapter.stacks))]
-        grid = {"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(420px, 1fr))"}
-        graphs = []
-        for title, ks in sections:
-            if tr(title, lg):
-                graphs.append(html.H4(tr(title, lg), style={"margin": "14px 0 2px 0", "color": INK}))
-            graphs.append(html.Div([chart(k) for k in ks if k in series or k in adapter.stacks], style=grid))
+        figs = {k: chart_figure(k, central, band_runs, lg) for k in chart_keys(adapter)}
+        graphs = [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
         cols = (
             ["label", "year", "kind", "target", "model", "margin"]
             + [f"margin_{b}" for b in adapter.response_bands if any(f"margin_{b}" in r for r in rows)]
