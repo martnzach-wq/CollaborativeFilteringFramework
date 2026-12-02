@@ -907,10 +907,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         )
 
     def lever_panel(mults: dict, lg: str):
-        out = [
-            html.H4([t("levers", lg), info(t("h_levers", lg))], style={"margin": "4px 0 4px 0"}),
-            legend(lg),
-        ]
+        out = []
         for sector, slabel in adapter.sectors.items():
             items = []
             for lv in [x for x in adapter.levers if x.sector == sector]:
@@ -996,7 +993,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                         ),
                         *items,
                     ],
-                    open=len(out) == 2,  # the first group open (out holds the title and the legend before it)
+                    open=not out,  # the first group open
                     style={"marginBottom": "6px"},
                 )
             )
@@ -1047,7 +1044,16 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         start = "_default"
         presets = {start: {"label": {x: t("default_preset", x) for x in ("de", "en")}}, **presets}
 
-    def page(lg: str, mults: dict, opts: dict, facet: str | None = None, preset: str | None = None):
+    def page(
+        lg: str,
+        mults: dict,
+        opts: dict,
+        facet: str | None = None,
+        preset: str | None = None,
+        tab: str | None = None,
+    ):
+        """Two columns with their own header and scroll area: scenario and levers left; assumptions, bands, grouping,
+        tabs and the target status right, above the charts."""
         option_controls = [
             html.Div(
                 [
@@ -1068,45 +1074,44 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             band_opts.append({"label": t("band_response", lg), "value": "response"})
         if adapter.climate_series:
             band_opts.append({"label": t("band_climate", lg), "value": "climate"})
-        header = html.Div(
+        scenario = html.Div(
             [
-                html.H2(tr(adapter.title, lg), style={"margin": "0 16px 0 0"}),
                 html.Div(
                     [
                         labelled(t("preset", lg), t("h_preset", lg)),
-                        html.Div(
-                            [
-                                dcc.Dropdown(
-                                    id="preset",
-                                    options=[
-                                        {
-                                            "label": tr(p["label"], lg),
-                                            "value": k,
-                                            "title": tr(p.get("help"), lg),
-                                        }
-                                        for k, p in presets.items()
-                                    ],
-                                    value=preset or start,
-                                    clearable=False,
-                                    style={"flex": "1 1 auto", "minWidth": "240px"},
-                                ),
-                                html.Button(
-                                    t("reset", lg),
-                                    id="reset",
-                                    title=t("h_reset", lg),
-                                    style={"marginLeft": "6px", "fontSize": "12px"},
-                                ),
-                                html.Span(
-                                    id="preset-changed",
-                                    title=t("h_changed", lg),
-                                    style={"marginLeft": "6px", "fontSize": "11px", "color": CRITICAL},
-                                ),
-                            ],
-                            style={"display": "flex", "alignItems": "center"},
+                        html.Span(
+                            id="preset-changed",
+                            title=t("h_changed", lg),
+                            style={"fontSize": "11px", "color": CRITICAL, "marginLeft": "auto"},
+                        ),
+                        html.Button(
+                            t("reset", lg),
+                            id="reset",
+                            title=t("h_reset", lg),
+                            style={"marginLeft": "6px", "fontSize": "12px"},
                         ),
                     ],
-                    style={"minWidth": "360px", "marginRight": "12px"},
+                    style={"display": "flex", "alignItems": "center", "marginBottom": "2px"},
                 ),
+                html.Div(
+                    [
+                        dcc.Dropdown(
+                            id="preset",
+                            options=[
+                                {"label": tr(p["label"], lg), "value": k, "title": tr(p.get("help"), lg)}
+                                for k, p in presets.items()
+                            ],
+                            value=preset or start,
+                            clearable=False,
+                            style={"flex": "1 1 auto"},
+                        ),
+                    ],
+                    style={"display": "flex", "alignItems": "center"},
+                ),
+            ],
+        )
+        assumptions = html.Div(
+            [
                 *option_controls,
                 html.Div(
                     [
@@ -1116,19 +1121,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     style={} if band_opts else {"display": "none"},
                 ),
             ],
-            style={
-                "display": "flex",
-                "flexWrap": "wrap",
-                "alignItems": "flex-end",
-                "gap": "4px",
-                "marginBottom": "8px",
-                "position": "sticky",  # scenario, assumptions and bands stay in view while scrolling
-                "top": 0,
-                "zIndex": 20,
-                "background": "#ffffff",
-                "padding": "6px 0",
-                "borderBottom": f"1px solid {GRID}",
-            },
+            style={"display": "flex", "flexWrap": "wrap", "alignItems": "flex-end", "gap": "4px"},
         )
         grouping = html.Div(
             [
@@ -1143,94 +1136,98 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 ),
                 info(t("h_group_by", lg)),
             ],
-            style={"margin": "0 0 6px 0", "display": "flex" if len(adapter.facets) > 1 else "none"},
+            style={"margin": "6px 0", "display": "flex" if len(adapter.facets) > 1 else "none"},
         )
+        tab_names = (
+            ("overview", "tab_overview"),
+            ("targets", "tab_targets"),
+            ("contrib", "tab_contrib"),
+            ("compare", "tab_compare"),
+            ("gaps", "tab_gaps"),
+        )
+        tab = tab or "overview"
         tabs = dcc.Tabs(
             id="tabs",
-            value="overview",
+            value=tab,
             style={"height": "auto"},
             children=[
-                dcc.Tab(
-                    style=TAB,
-                    selected_style=TAB_SELECTED,
-                    label=t("tab_overview", lg),
-                    value="overview",
-                    children=[
-                        html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
-                        html.Div(id="status-line", style={"margin": "8px 0"}),
-                        dcc.Loading(html.Div(id="overview-graphs")),
-                    ],
-                ),
-                dcc.Tab(
-                    style=TAB,
-                    selected_style=TAB_SELECTED,
-                    label=t("tab_targets", lg),
-                    value="targets",
-                    children=[
-                        html.P(t("intro_targets", lg), style=INTRO),
-                        dcc.Loading(html.Div(id="target-table")),
-                    ],
-                ),
-                dcc.Tab(
-                    style=TAB,
-                    selected_style=TAB_SELECTED,
-                    label=t("tab_contrib", lg),
-                    value="contrib",
-                    children=[
-                        html.P([t("intro_contrib", lg), info(t("contrib_note", lg))], style=INTRO),
-                        html.Button(t("compute", lg), id="contrib-run"),
-                        dcc.Loading(html.Div(id="contrib-graphs")),
-                    ],
-                ),
-                dcc.Tab(
-                    style=TAB,
-                    selected_style=TAB_SELECTED,
-                    label=t("tab_compare", lg),
-                    value="compare",
-                    children=[
-                        html.P(t("intro_compare", lg), style=INTRO),
-                        html.Label(t("compare_pick", lg), style={"fontSize": "12px"}),
-                        dcc.Dropdown(
-                            id="compare-pick",
-                            multi=True,
-                            value=[],
-                            options=[{"label": tr(p["label"], lg), "value": k} for k, p in presets.items()],
-                        ),
-                        dcc.Loading(html.Div(id="compare-out")),
-                    ],
-                ),
-                dcc.Tab(
-                    style=TAB,
-                    selected_style=TAB_SELECTED,
-                    label=t("tab_gaps", lg),
-                    value="gaps",
-                    children=[html.P(t("intro_gaps", lg), style=INTRO), gaps_table(lg)],
-                ),
+                dcc.Tab(style=TAB, selected_style=TAB_SELECTED, label=t(k, lg), value=v) for v, k in tab_names
             ],
         )
-        return html.Div(
+        contents = {
+            "overview": [
+                html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
+                dcc.Loading(html.Div(id="overview-graphs")),
+            ],
+            "targets": [
+                html.P(t("intro_targets", lg), style=INTRO),
+                dcc.Loading(html.Div(id="target-table")),
+            ],
+            "contrib": [
+                html.P([t("intro_contrib", lg), info(t("contrib_note", lg))], style=INTRO),
+                html.Button(t("compute", lg), id="contrib-run"),
+                dcc.Loading(html.Div(id="contrib-graphs")),
+            ],
+            "compare": [
+                html.P(t("intro_compare", lg), style=INTRO),
+                html.Label(t("compare_pick", lg), style={"fontSize": "12px"}),
+                dcc.Dropdown(
+                    id="compare-pick",
+                    multi=True,
+                    value=[],
+                    options=[{"label": tr(p["label"], lg), "value": k} for k, p in presets.items()],
+                ),
+                dcc.Loading(html.Div(id="compare-out")),
+            ],
+            "gaps": [html.P(t("intro_gaps", lg), style=INTRO), gaps_table(lg)],
+        }
+        column = {"display": "flex", "flexDirection": "column", "minHeight": 0}
+        head = {"flex": "0 0 auto", "paddingBottom": "6px", "borderBottom": f"1px solid {GRID}"}
+        scroll = {"flex": "1 1 auto", "overflowY": "auto", "minHeight": 0}
+        left = html.Div(
             [
-                header,
+                html.Div(
+                    [
+                        scenario,
+                        html.H4([t("levers", lg), info(t("h_levers", lg))], style={"margin": "6px 0 2px 0"}),
+                        legend(lg),
+                    ],
+                    style={**head, "paddingRight": "12px"},
+                ),
+                html.Div(
+                    lever_panel(mults, lg), style={**scroll, "paddingRight": "12px", "paddingTop": "6px"}
+                ),
+            ],
+            style={**column, "flex": "0 0 380px", "borderRight": f"1px solid {GRID}"},
+        )
+        right = html.Div(
+            [
+                html.Div(
+                    [
+                        assumptions,
+                        grouping,
+                        tabs,
+                        # target status of the overview: stays in view, so its links to the markers reach every chart
+                        html.Div(
+                            id="status-line",
+                            style={"margin": "6px 0 0", "maxHeight": "30vh", "overflowY": "auto"},
+                        ),
+                    ],
+                    style={**head, "paddingLeft": "12px"},
+                ),
                 html.Div(
                     [
                         html.Div(
-                            lever_panel(mults, lg),
-                            style={
-                                "flex": "0 0 360px",
-                                "maxHeight": "88vh",
-                                "overflowY": "auto",
-                                "paddingRight": "12px",
-                                "borderRight": f"1px solid {GRID}",
-                            },
-                        ),
-                        html.Div(
-                            [grouping, tabs], style={"flex": "1 1 auto", "paddingLeft": "12px", "minWidth": 0}
-                        ),
+                            c, id={"type": "tabc", "key": v}, style={} if v == tab else {"display": "none"}
+                        )
+                        for v, c in contents.items()
                     ],
-                    style={"display": "flex"},
+                    style={**scroll, "paddingLeft": "12px"},
                 ),
-            ]
+            ],
+            style={**column, "flex": "1 1 auto", "minWidth": 0},
         )
+        return html.Div([left, right], style={"display": "flex", "flex": "1 1 auto", "minHeight": 0})
 
     app.layout = html.Div(
         [
@@ -1238,35 +1235,80 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             dcc.Store(id="mults", data=adapter.defaults()),
             dcc.Store(id="opts", data=default_opts),
             html.Div(
-                dcc.RadioItems(
-                    id="lang-pick",
-                    options=[{"label": LANGUAGE_NAMES.get(x, x), "value": x} for x in adapter.languages],
-                    value=lang,
-                    inline=True,
-                ),
+                [
+                    html.H2(
+                        id="title",
+                        children=tr(adapter.title, lang),
+                        style={"margin": "0", "fontSize": "20px"},
+                    ),
+                    dcc.RadioItems(
+                        id="lang-pick",
+                        options=[{"label": LANGUAGE_NAMES.get(x, x), "value": x} for x in adapter.languages],
+                        value=lang,
+                        inline=True,
+                        style={
+                            "fontSize": "12px",
+                            "display": "block" if len(adapter.languages) > 1 else "none",
+                        },
+                    ),
+                ],
                 style={
-                    "float": "right",
-                    "fontSize": "12px",
-                    "display": "block" if len(adapter.languages) > 1 else "none",
+                    "display": "flex",
+                    "justifyContent": "space-between",
+                    "alignItems": "center",
+                    "flex": "0 0 auto",
+                    "paddingBottom": "6px",
+                    "borderBottom": f"1px solid {GRID}",
+                    "marginBottom": "6px",
                 },
             ),
-            html.Div(id="page", children=page(lang, adapter.defaults(), default_opts)),
+            html.Div(
+                id="page",
+                children=page(lang, adapter.defaults(), default_opts),
+                style={"flex": "1 1 auto", "minHeight": 0, "display": "flex"},
+            ),
         ],
-        style={"fontFamily": FONT, "color": INK, "padding": "12px", "background": "#ffffff"},
+        style={
+            "fontFamily": FONT,
+            "color": INK,
+            "padding": "8px 12px",
+            "background": "#ffffff",
+            "height": "100vh",
+            "boxSizing": "border-box",
+            "display": "flex",
+            "flexDirection": "column",
+            "overflow": "hidden",
+        },
     )
+
+    @app.callback(
+        Output({"type": "tabc", "key": ALL}, "style"),
+        Output("status-line", "style"),
+        Input("tabs", "value"),
+        State({"type": "tabc", "key": ALL}, "id"),
+    )
+    def _tab(value, ids):
+        """Shows the content of the chosen tab; the target status belongs to the overview."""
+        status = {"margin": "6px 0 0", "maxHeight": "30vh", "overflowY": "auto"}
+        return (
+            [{} if i["key"] == value else {"display": "none"} for i in ids],
+            status if value == "overview" else {**status, "display": "none"},
+        )
 
     @app.callback(
         Output("page", "children"),
         Output("lang", "data"),
+        Output("title", "children"),
         Input("lang-pick", "value"),
         State("mults", "data"),
         State("opts", "data"),
         State("facet", "value"),
         State("preset", "value"),
+        State("tabs", "value"),
         prevent_initial_call=True,
     )
-    def _language(lg, mults, opts, facet, preset):
-        return page(lg, mults, opts, facet, preset), lg
+    def _language(lg, mults, opts, facet, preset, tab):
+        return page(lg, mults, opts, facet, preset, tab), lg, tr(adapter.title, lg)
 
     @app.callback(
         Output({"type": "lever", "key": ALL}, "value"),
@@ -1483,7 +1525,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                             [quantity_chip(g) for g in groups.values()], style={"margin": "4px 0 4px 14px"}
                         ),
                     ],
-                    open=flag,  # hard targets open, reported targets on request
+                    open=flag or not any(r["hard"] for r in rows),  # reported targets folded below hard ones
                 )
             )
         figs = {k: chart_figure(k, central, band_runs, lg, climate) for k in chart_keys(adapter)}
