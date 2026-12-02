@@ -83,6 +83,13 @@ TEXT = {
         "en": "Sets every lever and assumption back to the chosen scenario.",
     },
     "changed": {"de": "geändert", "en": "changed"},
+    "n_levers": {"de": "{n} Hebel", "en": "{n} levers"},
+    "n_changed": {"de": "{n} geändert", "en": "{n} changed"},
+    "n_met": {"de": "{k} von {n} erreicht", "en": "{k} of {n} met"},
+    "h_lever_changed": {
+        "de": "Der Hebel weicht vom gewählten Szenario ab (Szenario: m = {m}).",
+        "en": "The lever differs from the chosen scenario (scenario: m = {m}).",
+    },
     "h_changed": {
         "de": "Die Hebel weichen vom gewählten Szenario ab; Zurücksetzen stellt es wieder her.",
         "en": "The levers differ from the chosen scenario; Reset restores it.",
@@ -291,6 +298,10 @@ SUMMARY = {
     "borderRadius": "4px",
 }
 LEVER_SUMMARY = {**SUMMARY, "fontSize": "15px", "margin": "8px 0 6px"}
+CHANGED = SERIES[1]  # levers moved away from the chosen scenario
+LEVER_BOX = {"padding": "4px 0 8px 8px", "borderBottom": f"1px solid {GRID}", "marginBottom": "6px"}
+TAB = {"padding": "6px 12px", "fontSize": "13px", "lineHeight": "18px"}
+TAB_SELECTED = {**TAB, "fontWeight": 600, "borderTop": f"2px solid {SERIES[0]}"}
 TABLE = {"fontSize": "12px", "borderCollapse": "collapse", "width": "100%"}
 CELL = {"padding": "3px 8px", "borderBottom": f"1px solid {GRID}", "textAlign": "left"}
 EFFECT_COLOUR = {"modelled": SERIES[0], "stated effect": SERIES[6], "exogenous path": SERIES[3]}
@@ -906,19 +917,29 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                             if lv.gaps
                             else "",
                         ],
-                        style={
-                            "padding": "4px 0 8px",
-                            "borderBottom": f"1px solid {GRID}",
-                            "marginBottom": "6px",
-                        },
+                        id={"type": "lvbox", "key": lv.key},
+                        style={**LEVER_BOX, "borderLeft": "3px solid transparent"},
                     )
                 )
             if not items:  # sectors without levers are chart titles only
                 continue
             out.append(
                 html.Details(
-                    [html.Summary(tr(slabel, lg), style=LEVER_SUMMARY), *items],
-                    open=True,
+                    [
+                        html.Summary(
+                            [
+                                tr(slabel, lg),
+                                html.Span(
+                                    f" ({t('n_levers', lg).format(n=len(items))})",
+                                    id={"type": "grp", "key": sector},
+                                    style={"fontWeight": 400, "fontSize": "12px", "color": INK2},
+                                ),
+                            ],
+                            style=LEVER_SUMMARY,
+                        ),
+                        *items,
+                    ],
+                    open=len(out) == 2,  # the first group open (out holds the title and the legend before it)
                     style={"marginBottom": "6px"},
                 )
             )
@@ -1044,6 +1065,12 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 "alignItems": "flex-end",
                 "gap": "4px",
                 "marginBottom": "8px",
+                "position": "sticky",  # scenario, assumptions and bands stay in view while scrolling
+                "top": 0,
+                "zIndex": 20,
+                "background": "#ffffff",
+                "padding": "6px 0",
+                "borderBottom": f"1px solid {GRID}",
             },
         )
         grouping = html.Div(
@@ -1064,8 +1091,11 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         tabs = dcc.Tabs(
             id="tabs",
             value="overview",
+            style={"height": "auto"},
             children=[
                 dcc.Tab(
+                    style=TAB,
+                    selected_style=TAB_SELECTED,
                     label=t("tab_overview", lg),
                     value="overview",
                     children=[
@@ -1075,6 +1105,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     ],
                 ),
                 dcc.Tab(
+                    style=TAB,
+                    selected_style=TAB_SELECTED,
                     label=t("tab_targets", lg),
                     value="targets",
                     children=[
@@ -1083,6 +1115,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     ],
                 ),
                 dcc.Tab(
+                    style=TAB,
+                    selected_style=TAB_SELECTED,
                     label=t("tab_contrib", lg),
                     value="contrib",
                     children=[
@@ -1092,6 +1126,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     ],
                 ),
                 dcc.Tab(
+                    style=TAB,
+                    selected_style=TAB_SELECTED,
                     label=t("tab_compare", lg),
                     value="compare",
                     children=[
@@ -1107,6 +1143,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     ],
                 ),
                 dcc.Tab(
+                    style=TAB,
+                    selected_style=TAB_SELECTED,
                     label=t("tab_gaps", lg),
                     value="gaps",
                     children=[html.P(t("intro_gaps", lg), style=INTRO), gaps_table(lg)],
@@ -1191,17 +1229,40 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
 
     @app.callback(
         Output("preset-changed", "children"),
+        Output({"type": "lvbox", "key": ALL}, "style"),
+        Output({"type": "lvbox", "key": ALL}, "title"),
+        Output({"type": "grp", "key": ALL}, "children"),
         Input("mults", "data"),
         Input("opts", "data"),
         Input("preset", "value"),
+        State({"type": "lvbox", "key": ALL}, "id"),
+        State({"type": "grp", "key": ALL}, "id"),
         State("lang", "data"),
     )
-    def _changed(mults, opts, name, lg):
-        if not name or name not in presets:
-            return ""
-        mm, oo = _preset_values(presets[name])
-        moved = any(abs(float(mults.get(k, 1.0)) - round(float(v), 2)) > 1e-9 for k, v in mm.items())
-        return t("changed", lg) if moved or any(opts.get(k) != v for k, v in oo.items()) else ""
+    def _changed(mults, opts, name, box_ids, grp_ids, lg):
+        """Marks the levers that differ from the chosen scenario and counts them per group."""
+        mm, oo = _preset_values(presets[name]) if name in presets else (adapter.defaults(), default_opts)
+        moved = {k for k, v in mm.items() if k in mults and abs(float(mults[k]) - round(float(v), 2)) > 1e-9}
+        styles = [
+            {**LEVER_BOX, "borderLeft": f"3px solid {CHANGED if i['key'] in moved else 'transparent'}"}
+            for i in box_ids
+        ]
+        titles = [
+            t("h_lever_changed", lg).format(m=f"{round(float(mm[i['key']]), 2):g}")
+            if i["key"] in moved
+            else None
+            for i in box_ids
+        ]
+        counts = []
+        for g in grp_ids:
+            keys_g = [lv.key for lv in adapter.levers if lv.sector == g["key"]]
+            n_moved = sum(k in moved for k in keys_g)
+            text = t("n_levers", lg).format(n=len(keys_g))
+            if n_moved:
+                text += ", " + t("n_changed", lg).format(n=n_moved)
+            counts.append(f" ({text})")
+        changed = moved or any(opts.get(k) != v for k, v in oo.items())
+        return (t("changed", lg) if changed and name in presets else ""), styles, titles, counts
 
     @app.callback(
         Output("mults", "data"),
@@ -1300,36 +1361,74 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         status = target_status(central, adapter.targets, band_runs, climate)
         rows = status_rows(status, adapter.targets, lg)
 
-        def target_chip(r):
-            colour = GOOD if r["met"] else CRITICAL
+        def year_part(r):
+            """One target year inside the chip of its quantity; linked with its marker in the charts."""
             return html.Span(
-                f"{r['status']}: {r['label']} {r['year']} ({r['margin']})",
+                f"{'✓' if r['met'] else '✗'} {r['year']} ({r['margin']})",
                 className="tgt-chip",
-                title=tr(adapter.help.get(r["quantity"]), lg) or None,
+                title=f"{r['label']} {r['year']}: {r['status']}",
                 **{"data-target": r["id"]},
                 style={
-                    "border": f"1px {'solid' if r['hard'] else 'dashed'} {colour}",
+                    "color": GOOD if r["met"] else CRITICAL,
+                    "padding": "0 4px",
+                    "borderRadius": "6px",
+                    "cursor": "default",
+                    "whiteSpace": "nowrap",
+                },
+            )
+
+        def quantity_chip(sel):
+            """All target years of one quantity in one chip: green all met, red all missed, amber mixed."""
+            n_met = sum(r["met"] for r in sel)
+            colour = GOOD if n_met == len(sel) else CRITICAL if n_met == 0 else SERIES[3]
+            return html.Span(
+                [
+                    html.Span(sel[0]["label"] + ":", style={"marginRight": "2px"}),
+                    *(year_part(r) for r in sel),
+                ],
+                title=tr(adapter.help.get(sel[0]["quantity"]), lg) or None,
+                style={
+                    "border": f"1px {'solid' if sel[0]['hard'] else 'dashed'} {colour}",
+                    "borderLeft": f"5px solid {colour}",
                     "borderRadius": "8px",
-                    "padding": "2px 8px",
+                    "padding": "2px 6px",
                     "marginRight": "6px",
                     "fontSize": "12px",
                     "display": "inline-block",
                     "marginBottom": "4px",
-                    "cursor": "default",
                 },
             )
 
         tiles = []
         for flag, key in ((True, "hard_targets"), (False, "reported_targets")):
             sel = [r for r in rows if r["hard"] == flag]
-            if sel:
-                tiles.append(
-                    html.Div(
-                        [html.Span(t(key, lg) + ": ", style={"fontSize": "12px", "fontWeight": 600})]
-                        + [target_chip(r) for r in sel]
-                        + ([info(t("h_chips", lg))] if flag else [])
-                    )
+            if not sel:
+                continue
+            groups: dict = {}
+            for r in sel:
+                groups.setdefault((r["quantity"], r["label"]), []).append(r)
+            n_met = sum(r["met"] for r in sel)
+            tiles.append(
+                html.Details(
+                    [
+                        html.Summary(
+                            [
+                                html.Span(t(key, lg) + ": ", style={"fontWeight": 600}),
+                                html.Span(
+                                    t("n_met", lg).format(k=n_met, n=len(sel)),
+                                    style={"color": GOOD if n_met == len(sel) else CRITICAL},
+                                ),
+                                info(t("h_chips", lg)) if flag else "",
+                            ],
+                            style={"cursor": "pointer", "fontSize": "13px", "margin": "2px 0"},
+                        ),
+                        html.Div(
+                            [quantity_chip(g) for g in groups.values()], style={"margin": "4px 0 4px 14px"}
+                        ),
+                    ],
+                    open=flag,  # hard targets open, reported targets on request
                 )
+            )
         figs = {k: chart_figure(k, central, band_runs, lg, climate) for k in chart_keys(adapter)}
         return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
 
