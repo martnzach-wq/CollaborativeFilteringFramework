@@ -97,6 +97,9 @@ class StrategyAdapter:
     response_bands: tuple[str, ...] = ()  # option values of the response band, e.g. ("weak", "strong")
     climate_series: list[SeriesSpec] = []  # series with a climate band
     references: dict[str, dict] = {}  # name -> {"label": Text, "results": DataFrame}
+    # name of the reference that is computed live as every lever at its lowest setting (`lo`) under the chosen
+    # assumptions, so that it follows the climate member and the other options; None: references are fixed tables
+    reference_live: str | None = None
     data_gaps: pd.DataFrame | None = None  # columns id, item, current_value, importance, informant
     help: dict[str, Text] = {}  # tooltips by key: preset names, option keys, stack keys, target quantities
     languages: tuple[str, ...] = ("de", "en")  # page languages; the switch is hidden for one language
@@ -106,6 +109,10 @@ class StrategyAdapter:
 
     def defaults(self) -> dict[str, float]:
         return {lv.key: 1.0 for lv in self.levers}
+
+    def reference_multipliers(self) -> dict[str, float]:
+        """Every lever at its lowest setting: the reference without the strategy."""
+        return {lv.key: lv.lo for lv in self.levers}
 
     def run(self, multipliers: dict[str, float], options: dict[str, str]) -> pd.DataFrame:
         """Results (index year, columns quantities) of one scenario; ``options["band"]`` the response band."""

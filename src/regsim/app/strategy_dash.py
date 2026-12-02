@@ -78,6 +78,14 @@ TEXT = {
         "en": "Strategy level (all levers m = 1)",
     },
     "reset": {"de": "Zurücksetzen", "en": "Reset"},
+    "reference_preset": {
+        "de": "Referenz (alle Hebel ganz links)",
+        "en": "Reference (every lever at its lowest setting)",
+    },
+    "h_reference_preset": {
+        "de": "Alle Hebel auf ihrem niedrigsten Wert: die Referenz ohne Strategie. Die Annahmen bleiben, wie sie sind.",
+        "en": "Every lever at its lowest setting: the reference without strategy. The assumptions stay as they are.",
+    },
     "h_reset": {
         "de": "Setzt alle Hebel und Annahmen auf das gewählte Szenario zurück.",
         "en": "Sets every lever and assumption back to the chosen scenario.",
@@ -1032,8 +1040,10 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
 
     default_opts = {o.key: o.default for o in adapter.options}
 
-    def _preset_values(p: dict) -> tuple[dict, dict]:
-        return {**adapter.defaults(), **p.get("multipliers", {})}, {**default_opts, **p.get("options", {})}
+    def _preset_values(p: dict, opts: dict | None = None) -> tuple[dict, dict]:
+        """Multipliers and options of a scenario; a scenario with keep_options keeps the given options."""
+        base = opts if (p.get("keep_options") and opts is not None) else default_opts
+        return {**adapter.defaults(), **p.get("multipliers", {})}, {**base, **p.get("options", {})}
 
     # the strategy level (all m = 1) is always a scenario; a preset that equals it takes its place
     presets = dict(adapter.presets)
@@ -1043,6 +1053,18 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     if start is None:
         start = "_default"
         presets = {start: {"label": {x: t("default_preset", x) for x in ("de", "en")}}, **presets}
+    if adapter.reference_live:
+        ref_preset = {
+            "label": {x: t("reference_preset", x) for x in ("de", "en")},
+            "help": {x: t("h_reference_preset", x) for x in ("de", "en")},
+            "multipliers": adapter.reference_multipliers(),
+            "keep_options": True,
+        }
+        presets = (
+            {k: v for i, (k, v) in enumerate(presets.items()) if i == 0}
+            | {"_reference": ref_preset}
+            | {k: v for i, (k, v) in enumerate(presets.items()) if i > 0}
+        )
 
     def page(
         lg: str,
@@ -1317,13 +1339,14 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         Input("reset", "n_clicks"),
         State({"type": "lever", "key": ALL}, "id"),
         State({"type": "opt", "key": ALL}, "id"),
+        State("opts", "data"),
         prevent_initial_call=True,
     )
-    def _preset(name, _reset, lever_ids, opt_ids):
+    def _preset(name, _reset, lever_ids, opt_ids, opts):
         """Loads the chosen scenario; Reset loads it again after the levers were moved."""
         if not name:
             return no_update, no_update
-        mm, oo = _preset_values(presets[name])
+        mm, oo = _preset_values(presets[name], opts)
         return [round(float(mm[i["key"]]), 2) for i in lever_ids], [oo[i["key"]] for i in opt_ids]
 
     @app.callback(
@@ -1340,7 +1363,9 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     )
     def _changed(mults, opts, name, box_ids, grp_ids, lg):
         """Marks the levers that differ from the chosen scenario and counts them per group."""
-        mm, oo = _preset_values(presets[name]) if name in presets else (adapter.defaults(), default_opts)
+        mm, oo = (
+            _preset_values(presets[name], opts) if name in presets else (adapter.defaults(), default_opts)
+        )
         moved = {k for k, v in mm.items() if k in mults and abs(float(mults[k]) - round(float(v), 2)) > 1e-9}
         styles = [
             {**LEVER_BOX, "borderLeft": f"3px solid {CHANGED if i['key'] in moved else 'transparent'}"}
@@ -1389,11 +1414,28 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         climate = _climate(mk, ok) if "climate" in (bands or []) else None
         return central, band_runs, climate
 
+    def references(opts: dict) -> dict:
+        """References of the charts; the live reference is the run with every lever at its lowest setting under the
+        chosen assumptions (cached like every run)."""
+        if not adapter.reference_live:
+            return adapter.references
+        live = _run(*keys(adapter.reference_multipliers(), {k: v for k, v in opts.items() if k != "band"}))
+        r = adapter.references.get(adapter.reference_live, {})
+        return {**adapter.references, adapter.reference_live: {**r, "results": live}}
+
     series = {s.quantity: s for s in adapter.pathways}
 
-    def chart_figure(k: str, central, band_runs, lg: str, climate=None) -> go.Figure:
+    def chart_figure(k: str, central, band_runs, lg: str, climate=None, refs=None) -> go.Figure:
         if k in series:
-            return fig_series(series[k], central, lg, band_runs, adapter.references, adapter.targets, climate)
+            return fig_series(
+                series[k],
+                central,
+                lg,
+                band_runs,
+                adapter.references if refs is None else refs,
+                adapter.targets,
+                climate,
+            )
         title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
         if k in adapter.lines:
             parts = adapter.lines[k]
@@ -1441,7 +1483,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         central, band_runs, climate = results(mults, opts, bands)
 
         def make(i, k):
-            fig = chart_figure(k, central, band_runs, lg, climate)
+            fig = chart_figure(k, central, band_runs, lg, climate, references(opts))
             return graph(fig, chart_help(k, lg), {"type": "ov-fig", "key": f"{i}:{k}"})
 
         return sectioned(facet, chart_keys(adapter), make, lg)
@@ -1528,7 +1570,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     open=flag or not any(r["hard"] for r in rows),  # reported targets folded below hard ones
                 )
             )
-        figs = {k: chart_figure(k, central, band_runs, lg, climate) for k in chart_keys(adapter)}
+        refs = references(opts)
+        figs = {k: chart_figure(k, central, band_runs, lg, climate, refs) for k in chart_keys(adapter)}
         return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
 
     @app.callback(
