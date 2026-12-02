@@ -109,9 +109,13 @@ def test_figures_and_app_build():
     central = a.run(a.defaults(), {})
     bands = {b: a.run(a.defaults(), {"band": b}) for b in a.response_bands}
     fig = fig_series(a.pathways[0], central, "de", bands, None, a.targets)
-    assert len(fig.data) == 4  # band (2), model, targets
+    assert len(fig.data) == 5  # band (2), model (smoothed line and its yearly hover points), targets
+    line, points = fig.data[2], fig.data[3]
+    assert len(line.x) > len(points.x) and line.hoverinfo == "skip"
+    for x, y in zip(points.x, points.y, strict=True):  # the smoothed line passes through every yearly value
+        assert abs(line.y[list(line.x).index(x)] - y) < 1e-9
     fig = fig_climate(a.climate_series[0], a.run_climate_band(a.defaults(), {}), central, "en")
-    assert len(fig.data) == 4
+    assert len(fig.data) == 6  # climate band (2), median and model, each with its yearly hover points
     c = contributions(a, a.defaults(), {}, a.targets[:1])
     assert len(fig_contributions(c, "emissions", 2030, {}, "x").data) == 1
     rows = status_rows(target_status(central, a.targets), a.targets, "de")

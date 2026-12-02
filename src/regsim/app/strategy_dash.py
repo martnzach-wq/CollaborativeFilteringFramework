@@ -334,7 +334,64 @@ def target_id(tg: TargetSpec) -> str:
     return f"{tg.quantity}|{tg.year}"
 
 
+SMOOTH_STEPS = 8  # drawn points per year of a smoothed line
+
+
+def _smooth_lines(fig: go.Figure) -> go.Figure:
+    """Lines over consecutive years drawn as monotone cubic curves (PCHIP) through the yearly values: every yearly
+    value is kept exactly and the curve does not overshoot between them. Hover stays on the yearly values (an
+    invisible marker trace per line); envelopes and stacked areas are smoothed on the same grid, so they still fit."""
+    import numpy as np
+    from scipy.interpolate import PchipInterpolator
+
+    out = []
+    for tr_ in fig.data:
+        if tr_.type != "scatter":
+            out.append(tr_)
+            continue
+        mode = tr_.mode or "lines"
+        x = np.asarray(tr_.x if tr_.x is not None else [], dtype=float)
+        y = np.asarray(tr_.y if tr_.y is not None else [], dtype=float)
+        if len(y) == len(x):  # years without a value (e.g. a band that starts later) are left out
+            keep = np.isfinite(y)
+            x, y = x[keep], y[keep]
+        if (
+            "lines" not in mode
+            or len(x) < 3
+            or len(y) != len(x)
+            or not np.all(np.isfinite(y))
+            or not np.allclose(np.diff(x), 1.0)
+        ):
+            out.append(tr_)
+            continue
+        xd = np.linspace(x[0], x[-1], int(round(x[-1] - x[0])) * SMOOTH_STEPS + 1)
+        smooth = go.Scatter(tr_.to_plotly_json())
+        smooth.update(x=xd, y=PchipInterpolator(x, y)(xd), mode="lines")
+        if tr_.hoverinfo == "skip":
+            out.append(smooth)
+            continue
+        smooth.update(hoverinfo="skip")
+        colour = (tr_.line.color if tr_.line is not None else None) or None
+        hover = go.Scatter(
+            x=x,
+            y=y,
+            mode="markers",
+            name=tr_.name,
+            legendgroup=tr_.legendgroup or tr_.name,
+            showlegend=False,
+            marker={"size": 6, "color": colour, "opacity": 0},
+            hovertemplate=tr_.hovertemplate,
+        )
+        smooth.update(legendgroup=tr_.legendgroup or tr_.name)
+        out.extend([smooth, hover])
+    fig.data = ()
+    for tr_ in out:
+        fig.add_trace(tr_)
+    return fig
+
+
 def _layout(fig: go.Figure, title: str, unit: str = "") -> go.Figure:
+    _smooth_lines(fig)
     fig.update_layout(
         title={"text": title, "font": {"size": 14, "color": INK}, "x": 0, "xanchor": "left"},
         font={"family": FONT, "color": INK2, "size": 12},
