@@ -218,6 +218,7 @@ TEXT = {
     "area_energy": {"de": "Energie", "en": "energy"},
     "area_heat_health": {"de": "Hitze und Gesundheit", "en": "heat and health"},
     "area_strategy": {"de": "Strategie", "en": "strategy"},
+    "area_adaptation": {"de": "Anpassung", "en": "adaptation"},
     "target_value": {"de": "Zielwert", "en": "Target value"},
     "group_by": {"de": "Gliederung nach:", "en": "Group by:"},
     "h_group_by": {
@@ -244,6 +245,24 @@ EFFECT_COLOUR = {"modelled": SERIES[0], "stated effect": SERIES[6], "exogenous p
 
 def t(key: str, lang: str) -> str:
     return tr(TEXT.get(key, key), lang)
+
+
+LANGUAGE_NAMES = {
+    "de": "Deutsch",
+    "en": "English",
+    "et": "Eesti",
+    "it": "Italiano",
+    "es": "Español",
+    "ca": "Català",
+}
+
+
+def _num(v: float, sign: bool = False) -> str:
+    """Three significant digits, without exponent notation for large values (1,240 instead of 1.24e+03)."""
+    s = "+" if sign else ""
+    if abs(v) >= 1000:
+        return f"{v:{s},.0f}"
+    return f"{v:{s},.3g}"
 
 
 def target_id(tg: TargetSpec) -> str:
@@ -632,10 +651,10 @@ def status_rows(status: pd.DataFrame, targets: list[TargetSpec], lang: str) -> l
         else:
 
             def fmt(v, tg=tg, unit=unit):
-                return f"{v * tg.scale:,.3g}{unit}"
+                return f"{_num(v * tg.scale)}{unit}"
 
             def mfmt(v, tg=tg):
-                return f"{v * tg.scale:+,.1f} pp" if tg.unit == "%" else f"{v * tg.scale:+,.3g}"
+                return f"{v * tg.scale:+,.1f} pp" if tg.unit == "%" else _num(v * tg.scale, sign=True)
 
         met = is_met(r.margin, tg)
         row = {
@@ -777,8 +796,9 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         head = [
             h for h in ("id", "area", "item", "current_value", "tag", "importance", "informant") if h in g
         ]
-        if lg == "de" and "question_de" in g:
-            head.append("question_de")
+        question = next((c for c in (f"question_{lg}", "question") if c in g), None)
+        if question:
+            head.append(question)
 
         def cell(r, h):
             v = r.get(f"{h}_{lg}") if f"{h}_{lg}" in r and not pd.isna(r.get(f"{h}_{lg}")) else r[h]
@@ -788,7 +808,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             return html.Td(str(v), style={**CELL, "verticalAlign": "top"})
 
         def th(h):
-            key = "gap_question" if h == "question_de" else f"gap_{h}"
+            key = "gap_question" if h.startswith("question") else f"gap_{h}"
             return html.Th(
                 [t(key, lg), info(t("h_gap_tag", lg)) if h == "tag" else ""],
                 style={**CELL, "fontWeight": 600},
@@ -843,7 +863,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                     [
                         labelled(t("bands", lg), t("h_bands", lg)),
                         dcc.Checklist(id="bands", options=band_opts, value=[], style={"fontSize": "12px"}),
-                    ]
+                    ],
+                    style={} if band_opts else {"display": "none"},
                 ),
             ],
             style={
@@ -956,11 +977,15 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             html.Div(
                 dcc.RadioItems(
                     id="lang-pick",
-                    options=[{"label": "Deutsch", "value": "de"}, {"label": "English", "value": "en"}],
+                    options=[{"label": LANGUAGE_NAMES.get(x, x), "value": x} for x in adapter.languages],
                     value=lang,
                     inline=True,
                 ),
-                style={"float": "right", "fontSize": "12px"},
+                style={
+                    "float": "right",
+                    "fontSize": "12px",
+                    "display": "block" if len(adapter.languages) > 1 else "none",
+                },
             ),
             html.Div(id="page", children=page(lang, adapter.defaults(), default_opts)),
         ],

@@ -99,6 +99,7 @@ class StrategyAdapter:
     references: dict[str, dict] = {}  # name -> {"label": Text, "results": DataFrame}
     data_gaps: pd.DataFrame | None = None  # columns id, item, current_value, importance, informant
     help: dict[str, Text] = {}  # tooltips by key: preset names, option keys, stack keys, target quantities
+    languages: tuple[str, ...] = ("de", "en")  # page languages; the switch is hidden for one language
     sections: list[tuple[Text, list[str]]] = []  # fixed overview sections (used when there are no facets)
     facets: list[Facet] = []  # groupings of the overview; the first is the default
     tags: dict[str, dict[str, str | tuple[str, ...]]] = {}  # chart key -> facet key -> section value(s)

@@ -713,13 +713,16 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
     out["emissions_energy_supply"] = np.asarray(es["em_elec_prod"]) + np.asarray(es["em_dh"])
     # territorial: direct combustion and local generation, without imported electricity
     out["emissions_territorial"] = out["emissions_total"] - np.asarray(es["em_elec_imp"])
+    out["emissions_electricity_import"] = np.asarray(es["em_elec_imp"], dtype=float)
     buildings = np.asarray(ed["total_households"]) + np.asarray(ed["total_services"])
     out["fossil_share_building_final_energy"] = (
         np.asarray(ed["hh_heating_fossil"])
         + np.asarray(ed["hh_other_fossil"])
         + np.asarray(ed["service_fossil"])
     ) / buildings
-    out["cooling_electricity_gwh"] = np.asarray(ed.get("hh_cooling_electric", np.zeros(len(years))), dtype=float)
+    out["cooling_electricity_gwh"] = np.asarray(
+        ed.get("hh_cooling_electric", np.zeros(len(years))), dtype=float
+    )
     out["electricity_demand_twh"] = np.asarray(ed["ED_CoreElectricityDemand"]) / 1000
     out["district_heat_demand_twh"] = (
         np.asarray(ed["hh_heating_dh"])
