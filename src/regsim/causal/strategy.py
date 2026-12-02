@@ -714,6 +714,14 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
     # territorial: direct combustion and local generation, without imported electricity
     out["emissions_territorial"] = out["emissions_total"] - np.asarray(es["em_elec_imp"])
     out["emissions_electricity_import"] = np.asarray(es["em_elec_imp"], dtype=float)
+    # hot-day city temperature change from urban development and the microclimate measures (against the base year,
+    # same weather), where the city has a calibrated microclimate submodel
+    mc = mob.get("microclimate") or {}
+    for o in ("tmax", "tmin"):
+        f = mc.get(f"{o}_features")
+        if f is not None:
+            f = np.asarray(f, dtype=float)
+            out[f"hot_day_{o}_change"] = f - f[0]
     buildings = np.asarray(ed["total_households"]) + np.asarray(ed["total_services"])
     out["fossil_share_building_final_energy"] = (
         np.asarray(ed["hh_heating_fossil"])
