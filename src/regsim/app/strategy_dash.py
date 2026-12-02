@@ -1548,8 +1548,8 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         Output("compare-out", "children"),
         Input("compare-pick", "value"),
         Input("facet", "value"),
-        State("mults", "data"),
-        State("opts", "data"),
+        Input("mults", "data"),  # the current setting follows every lever and assumption
+        Input("opts", "data"),
         State("lang", "data"),
     )
     def _compare(picked, facet, mults, opts, lg):
