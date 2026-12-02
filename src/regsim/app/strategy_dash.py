@@ -73,6 +73,48 @@ TEXT = {
     },
     "compare_pick": {"de": "Szenarien zum Vergleich", "en": "Scenarios to compare"},
     "current": {"de": "aktuelle Einstellung", "en": "current setting"},
+    "default_preset": {
+        "de": "Strategie-Niveau (alle Hebel m = 1)",
+        "en": "Strategy level (all levers m = 1)",
+    },
+    "reset": {"de": "Zurücksetzen", "en": "Reset"},
+    "h_reset": {
+        "de": "Setzt alle Hebel und Annahmen auf das gewählte Szenario zurück.",
+        "en": "Sets every lever and assumption back to the chosen scenario.",
+    },
+    "changed": {"de": "geändert", "en": "changed"},
+    "h_changed": {
+        "de": "Die Hebel weichen vom gewählten Szenario ab; Zurücksetzen stellt es wieder her.",
+        "en": "The levers differ from the chosen scenario; Reset restores it.",
+    },
+    "effect": {"de": "Wirkung", "en": "Effect"},
+    "origin": {"de": "Niveau", "en": "Level"},
+    "legend": {"de": "Was bedeuten die Kennzeichnungen?", "en": "What do the labels mean?"},
+    "legend_effect": {
+        "de": "Wirkung (farbiger Rand): wie die Maßnahme im Modell wirkt.",
+        "en": "Effect (coloured edge): how the measure acts in the model.",
+    },
+    "legend_origin": {
+        "de": "Niveau (gestrichelter Rand): woher das Strategie-Niveau m = 1 stammt.",
+        "en": "Level (dashed edge): where the strategy level m = 1 comes from.",
+    },
+    "legend_gaps": {
+        "de": "Datenlücken: Einträge im Register (Reiter Annahmen und Datenlücken); die Maus auf eine Nummer zeigt den "
+        "Eintrag.",
+        "en": "Data gaps: entries of the register (tab Assumptions and data gaps); pointing at a number shows the entry.",
+    },
+    "h_conf_stated": {
+        "de": "Festgelegt: im Strategiedokument beziffert.",
+        "en": "Stated: quantified in the strategy document.",
+    },
+    "h_conf_derived": {
+        "de": "Abgeleitet: aus Zielen oder Daten des Dokuments berechnet.",
+        "en": "Derived: computed from targets or data of the document.",
+    },
+    "h_conf_assumed": {
+        "de": "Angenommen: das Dokument nennt keine Zahl; der Wert ist eine Annahme.",
+        "en": "Assumed: the document gives no number; the value is an assumption.",
+    },
     "effect_modelled": {"de": "modelliert", "en": "modelled"},
     "effect_stated effect": {"de": "gesetzte Wirkung", "en": "stated effect"},
     "effect_exogenous path": {"de": "exogener Pfad", "en": "exogenous path"},
@@ -237,10 +279,21 @@ TEXT = {
 INTRO = {"fontSize": "12px", "color": INK2, "margin": "8px 0"}
 # equally wide charts: as many columns of at least 420 px as fit; a lone chart keeps its column width
 GRID_STYLE = {"display": "grid", "gridTemplateColumns": "repeat(auto-fill, minmax(420px, 1fr))"}
-SUMMARY = {"fontWeight": 600, "fontSize": "16px", "cursor": "pointer", "margin": "10px 0 4px"}
+# collapsible section titles: a shaded bar with a coloured edge, so that they read as headings that open and close
+SUMMARY = {
+    "fontWeight": 600,
+    "fontSize": "16px",
+    "cursor": "pointer",
+    "margin": "10px 0 6px",
+    "padding": "6px 10px",
+    "background": "#f2f4f7",
+    "borderLeft": f"4px solid {SERIES[0]}",
+    "borderRadius": "4px",
+}
+LEVER_SUMMARY = {**SUMMARY, "fontSize": "15px", "margin": "8px 0 6px"}
 TABLE = {"fontSize": "12px", "borderCollapse": "collapse", "width": "100%"}
 CELL = {"padding": "3px 8px", "borderBottom": f"1px solid {GRID}", "textAlign": "left"}
-EFFECT_COLOUR = {"modelled": SERIES[0], "stated effect": SERIES[6], "exogenous path": "#8a8984"}
+EFFECT_COLOUR = {"modelled": SERIES[0], "stated effect": SERIES[6], "exogenous path": SERIES[3]}
 
 
 def t(key: str, lang: str) -> str:
@@ -716,26 +769,80 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             style={"position": "relative"},
         )
 
-    def chip(text: str, colour: str, help_text: str = "") -> html.Span:
+    def chip(text: str, colour: str, help_text: str = "", dashed: bool = False) -> html.Span:
+        """Label of a lever: effect chips have a coloured edge, origin chips a dashed grey frame."""
         return html.Span(
             text,
             title=help_text or None,
             style={
                 "cursor": "help" if help_text else "default",
-                "border": f"1px solid {colour}",
+                "border": f"1px {'dashed' if dashed else 'solid'} {colour}",
                 "color": INK,
                 "borderRadius": "8px",
                 "padding": "0 6px",
                 "fontSize": "11px",
                 "marginRight": "4px",
-                "borderLeft": f"6px solid {colour}",
+                **({} if dashed else {"borderLeft": f"6px solid {colour}"}),
                 "whiteSpace": "nowrap",
                 "display": "inline-block",
             },
         )
 
+    gap_items = {}
+    if adapter.data_gaps is not None and "id" in adapter.data_gaps:
+        gap_items = {str(r["id"]): r for _, r in adapter.data_gaps.iterrows()}
+
+    def gap_title(gid: str, lg: str) -> str:
+        r = gap_items.get(gid)
+        if r is None:
+            return t("h_gaps", lg)
+        item = (
+            r.get(f"item_{lg}")
+            if f"item_{lg}" in r and not pd.isna(r.get(f"item_{lg}"))
+            else r.get("item", "")
+        )
+        return f"{gid}: {item}"
+
+    def legend(lg: str) -> html.Details:
+        effects = [
+            html.Div(
+                [chip(t("effect_" + e, lg), c), html.Span(t("h_effect_" + e, lg), style={"color": INK2})],
+                style={"margin": "3px 0"},
+            )
+            for e, c in EFFECT_COLOUR.items()
+        ]
+        origins = [
+            html.Div(
+                [
+                    chip(t("conf_" + c, lg), AXIS, dashed=True),
+                    html.Span(t("h_conf_" + c, lg), style={"color": INK2}),
+                ],
+                style={"margin": "3px 0"},
+            )
+            for c in ("stated", "derived", "assumed")
+        ]
+        return html.Details(
+            [
+                html.Summary(t("legend", lg), style={"cursor": "pointer", "fontSize": "12px", "color": INK2}),
+                html.Div(
+                    [
+                        html.P(t("legend_effect", lg), style={"margin": "4px 0", "fontWeight": 600}),
+                        *effects,
+                        html.P(t("legend_origin", lg), style={"margin": "8px 0 4px", "fontWeight": 600}),
+                        *origins,
+                        html.P(t("legend_gaps", lg), style={"margin": "8px 0 4px"}),
+                    ],
+                    style={"fontSize": "11px", "padding": "4px 0 8px 8px"},
+                ),
+            ],
+            style={"marginBottom": "8px"},
+        )
+
     def lever_panel(mults: dict, lg: str):
-        out = [html.H4([t("levers", lg), info(t("h_levers", lg))], style={"margin": "4px 0 8px 0"})]
+        out = [
+            html.H4([t("levers", lg), info(t("h_levers", lg))], style={"margin": "4px 0 4px 0"}),
+            legend(lg),
+        ]
         for sector, slabel in adapter.sectors.items():
             items = []
             for lv in [x for x in adapter.levers if x.sector == sector]:
@@ -749,18 +856,23 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                                     html.B(tr(lv.label, lg)),
                                     info(tr(lv.help, lg)) if lv.help else "",
                                     " ",
+                                ]
+                            ),
+                            html.Div(
+                                [
                                     chip(
-                                        t("effect_" + lv.effect, lg),
+                                        t("effect", lg) + ": " + t("effect_" + lv.effect, lg),
                                         EFFECT_COLOUR.get(lv.effect, C_REF),
                                         t("h_effect_" + lv.effect, lg),
                                     ),
-                                    chip(t("conf_" + lv.confidence, lg), "#c2c2c2", t("h_conf", lg)),
-                                    html.Span(
-                                        (t("gaps", lg) + ": " + ", ".join(lv.gaps)) if lv.gaps else "",
-                                        title=t("h_gaps", lg),
-                                        style={"fontSize": "11px", "color": INK2, "cursor": "help"},
+                                    chip(
+                                        t("origin", lg) + ": " + t("conf_" + lv.confidence, lg),
+                                        AXIS,
+                                        t("h_conf_" + lv.confidence, lg),
+                                        dashed=True,
                                     ),
-                                ]
+                                ],
+                                style={"margin": "2px 0"},
                             ),
                             dcc.Slider(
                                 id={"type": "lever", "key": lv.key},
@@ -775,14 +887,37 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                             html.Div(
                                 adapter.level_text(lv.key, m, lg),
                                 id={"type": "cap", "key": lv.key},
-                                style={"fontSize": "11px", "color": INK2, "marginBottom": "8px"},
+                                style={"fontSize": "11px", "color": INK2},
                             ),
-                        ]
+                            html.Div(
+                                [
+                                    t("gaps", lg) + ": ",
+                                    *(
+                                        html.Span(
+                                            g + (", " if i < len(lv.gaps) - 1 else ""),
+                                            title=gap_title(g, lg),
+                                            style={"cursor": "help", "textDecoration": "underline dotted"},
+                                        )
+                                        for i, g in enumerate(lv.gaps)
+                                    ),
+                                ],
+                                style={"fontSize": "11px", "color": INK2, "marginTop": "2px"},
+                            )
+                            if lv.gaps
+                            else "",
+                        ],
+                        style={
+                            "padding": "4px 0 8px",
+                            "borderBottom": f"1px solid {GRID}",
+                            "marginBottom": "6px",
+                        },
                     )
                 )
+            if not items:  # sectors without levers are chart titles only
+                continue
             out.append(
                 html.Details(
-                    [html.Summary(tr(slabel, lg), style={"fontWeight": 600, "cursor": "pointer"}), *items],
+                    [html.Summary(tr(slabel, lg), style=LEVER_SUMMARY), *items],
                     open=True,
                     style={"marginBottom": "6px"},
                 )
@@ -820,7 +955,21 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             style=TABLE,
         )
 
-    def page(lg: str, mults: dict, opts: dict, facet: str | None = None):
+    default_opts = {o.key: o.default for o in adapter.options}
+
+    def _preset_values(p: dict) -> tuple[dict, dict]:
+        return {**adapter.defaults(), **p.get("multipliers", {})}, {**default_opts, **p.get("options", {})}
+
+    # the strategy level (all m = 1) is always a scenario; a preset that equals it takes its place
+    presets = dict(adapter.presets)
+    start = next(
+        (k for k, p in presets.items() if _preset_values(p) == (adapter.defaults(), default_opts)), None
+    )
+    if start is None:
+        start = "_default"
+        presets = {start: {"label": {x: t("default_preset", x) for x in ("de", "en")}}, **presets}
+
+    def page(lg: str, mults: dict, opts: dict, facet: str | None = None, preset: str | None = None):
         option_controls = [
             html.Div(
                 [
@@ -847,16 +996,38 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                 html.Div(
                     [
                         labelled(t("preset", lg), t("h_preset", lg)),
-                        dcc.Dropdown(
-                            id="preset",
-                            options=[
-                                {"label": tr(p["label"], lg), "value": k, "title": tr(p.get("help"), lg)}
-                                for k, p in adapter.presets.items()
+                        html.Div(
+                            [
+                                dcc.Dropdown(
+                                    id="preset",
+                                    options=[
+                                        {
+                                            "label": tr(p["label"], lg),
+                                            "value": k,
+                                            "title": tr(p.get("help"), lg),
+                                        }
+                                        for k, p in presets.items()
+                                    ],
+                                    value=preset or start,
+                                    clearable=False,
+                                    style={"flex": "1 1 auto", "minWidth": "240px"},
+                                ),
+                                html.Button(
+                                    t("reset", lg),
+                                    id="reset",
+                                    title=t("h_reset", lg),
+                                    style={"marginLeft": "6px", "fontSize": "12px"},
+                                ),
+                                html.Span(
+                                    id="preset-changed",
+                                    title=t("h_changed", lg),
+                                    style={"marginLeft": "6px", "fontSize": "11px", "color": CRITICAL},
+                                ),
                             ],
-                            value=None,
+                            style={"display": "flex", "alignItems": "center"},
                         ),
                     ],
-                    style={"minWidth": "260px", "marginRight": "12px"},
+                    style={"minWidth": "360px", "marginRight": "12px"},
                 ),
                 *option_controls,
                 html.Div(
@@ -930,9 +1101,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
                             id="compare-pick",
                             multi=True,
                             value=[],
-                            options=[
-                                {"label": tr(p["label"], lg), "value": k} for k, p in adapter.presets.items()
-                            ],
+                            options=[{"label": tr(p["label"], lg), "value": k} for k, p in presets.items()],
                         ),
                         dcc.Loading(html.Div(id="compare-out")),
                     ],
@@ -968,7 +1137,6 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
             ]
         )
 
-    default_opts = {o.key: o.default for o in adapter.options}
     app.layout = html.Div(
         [
             dcc.Store(id="lang", data=lang),
@@ -999,26 +1167,41 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
         State("mults", "data"),
         State("opts", "data"),
         State("facet", "value"),
+        State("preset", "value"),
         prevent_initial_call=True,
     )
-    def _language(lg, mults, opts, facet):
-        return page(lg, mults, opts, facet), lg
+    def _language(lg, mults, opts, facet, preset):
+        return page(lg, mults, opts, facet, preset), lg
 
     @app.callback(
         Output({"type": "lever", "key": ALL}, "value"),
         Output({"type": "opt", "key": ALL}, "value"),
         Input("preset", "value"),
+        Input("reset", "n_clicks"),
         State({"type": "lever", "key": ALL}, "id"),
         State({"type": "opt", "key": ALL}, "id"),
         prevent_initial_call=True,
     )
-    def _preset(name, lever_ids, opt_ids):
+    def _preset(name, _reset, lever_ids, opt_ids):
+        """Loads the chosen scenario; Reset loads it again after the levers were moved."""
         if not name:
             return no_update, no_update
-        p = adapter.presets[name]
-        mm = {**adapter.defaults(), **p.get("multipliers", {})}
-        oo = {**default_opts, **p.get("options", {})}
+        mm, oo = _preset_values(presets[name])
         return [round(float(mm[i["key"]]), 2) for i in lever_ids], [oo[i["key"]] for i in opt_ids]
+
+    @app.callback(
+        Output("preset-changed", "children"),
+        Input("mults", "data"),
+        Input("opts", "data"),
+        Input("preset", "value"),
+        State("lang", "data"),
+    )
+    def _changed(mults, opts, name, lg):
+        if not name or name not in presets:
+            return ""
+        mm, oo = _preset_values(presets[name])
+        moved = any(abs(float(mults.get(k, 1.0)) - round(float(v), 2)) > 1e-9 for k, v in mm.items())
+        return t("changed", lg) if moved or any(opts.get(k) != v for k, v in oo.items()) else ""
 
     @app.callback(
         Output("mults", "data"),
@@ -1273,11 +1456,7 @@ def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str |
     def _compare(picked, facet, mults, opts, lg):
         scen = {t("current", lg): (mults, opts)}
         for k in (picked or [])[:3]:
-            p = adapter.presets[k]
-            scen[tr(p["label"], lg)] = (
-                {**adapter.defaults(), **p.get("multipliers", {})},
-                {**default_opts, **p.get("options", {})},
-            )
+            scen[tr(presets[k]["label"], lg)] = _preset_values(presets[k])
         res = {name: _run(*keys(m, o)) for name, (m, o) in scen.items()}
 
         def make(_, q):
