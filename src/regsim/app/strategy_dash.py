@@ -809,11 +809,19 @@ def status_rows(status: pd.DataFrame, targets: list[TargetSpec], lang: str) -> l
 # ---- app ---------------------------------------------------------------------------------------------------
 
 
-def create_strategy_app(adapter: StrategyAdapter, lang: str = "de", title: str | None = None):
-    """Dash app around a city adapter; the page language can be switched (de / en)."""
+def create_strategy_app(
+    adapter: StrategyAdapter, lang: str = "de", title: str | None = None, url_base_pathname: str | None = None
+):
+    """Dash app around a city adapter; the page language can be switched (de / en). ``url_base_pathname`` serves the
+    app under a sub-path behind a reverse proxy (e.g. "/knowing/tallinn/")."""
     from dash import ALL, Dash, Input, Output, State, dcc, html, no_update
 
-    app = Dash(__name__, title=title or tr(adapter.title, lang), suppress_callback_exceptions=True)
+    app = Dash(
+        __name__,
+        title=title or tr(adapter.title, lang),
+        suppress_callback_exceptions=True,
+        **({"url_base_pathname": url_base_pathname} if url_base_pathname else {}),
+    )
     levers = {lv.key: lv for lv in adapter.levers}
 
     @lru_cache(maxsize=256)
