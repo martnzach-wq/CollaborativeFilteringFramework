@@ -883,6 +883,54 @@ def donor_weights(
 # 10 % / 90 % quantiles of ABM light effect / transferred effect over the cross test of Tallinn, Naples and
 # South Westphalia (23 measure effects, 2040; D56)
 TRANSFER_BAND = (0.27, 3.47)
+TRANSFER_BAND_MEDIAN = 0.61  # median of the same ratios: transferred effects are too large on average
+TRANSFER_SHRINK = 6.0  # weight of the pooled spread in the measure bands, in single-donor ratios (D69)
+
+# measure-specific transfer bands (D69): the pooled band scaled with the spread of each measure's single-donor
+# ratios, shrunk to the pooled spread; recomputed by `transfer_band_by_measure` on the same cross test
+TRANSFER_BAND_BY_MEASURE = {
+    "15-minute city": (0.28, 3.23),
+    "area toll": (0.27, 3.49),
+    "car occupancy incentives": (0.20, 6.87),
+    "cycling optimisation": (0.29, 2.96),
+    "parking management": (0.33, 2.23),
+    "public transport optimisation": (0.27, 3.45),
+    "road pricing": (0.27, 3.41),
+    "traffic calming": (0.30, 2.83),
+}
+
+
+def transfer_band_by_measure(
+    model: Knowing,
+    effects: dict,
+    year: int = 2040,
+    band=TRANSFER_BAND,
+    median: float = TRANSFER_BAND_MEDIAN,
+    shrink: float = TRANSFER_SHRINK,
+) -> dict[str, tuple[float, float]]:
+    """Transfer band of each measure (D69) from the cross test of the cities in ``effects`` ({city: Series measure
+    -> % change of car trips}): every city from every other single donor; the root mean square s_m of the log ratios
+    ABM / transferred per measure is shrunk to the pooled s, sqrt((n s_m^2 + shrink s^2) / (n + shrink)), and the
+    pooled band is scaled with its ratio to s around the median: exp(log median + (log band - log median) x r)."""
+    rows = []
+    for t in effects:
+        for d in effects:
+            if d == t:
+                continue
+            tr = transfer_effects(model, t, {d: effects[d]}, year)[0]
+            for ms, v in effects[t].items():
+                x = tr.get(ms, np.nan)
+                if np.isfinite(x) and x != 0 and v / x > 0:
+                    rows.append((ms, np.log(v / x)))
+    r = pd.DataFrame(rows, columns=["measure", "x"])
+    pooled = float(np.sqrt((r.x**2).mean()))
+    mu = np.log(median)
+    out = {}
+    for ms, g in r.groupby("measure"):
+        n, sm = len(g), float(np.sqrt((g.x**2).mean()))
+        ratio = np.sqrt((n * sm**2 + shrink * pooled**2) / (n + shrink)) / pooled
+        out[ms] = tuple(float(np.exp(mu + (np.log(b) - mu) * ratio)) for b in band)
+    return out
 
 
 def transfer_effects_weighted(
@@ -896,7 +944,7 @@ def transfer_effects_weighted(
 ) -> dict:
     """Similarity-weighted single-measure effects of ``target``: ``effects`` (weighted mean of the donors'
     semi-elasticities times the target intensity), ``weak`` / ``strong`` (the ends of the empirical transfer
-    band ``band`` around the effect, widened to the single-donor transfers), ``weights``
+    band ``band`` around the effect, one pair or a pair per measure (`TRANSFER_BAND_BY_MEASURE`), widened to the single-donor transfers), ``weights``
     and the single-donor transfers ``single``. ``lever_features`` (e.g. `LEVER_FEATURES`) gives levers their own
     profile features for the donor weights (``weights_by_lever``); without it every lever uses the profile."""
     names = list(donors)
@@ -908,9 +956,15 @@ def transfer_effects_weighted(
         if lever in wl.index:
             wl.loc[lever] = donor_weights(model, target, names, features=feats, **kw)[wl.columns]
     weighted = (table * wl).sum(axis=1) / table.notna().mul(wl).sum(axis=1)
+    # band: one pair for every measure, or {measure: pair} (D69; measures without an entry use TRANSFER_BAND)
+    if isinstance(band, dict):
+        lo = pd.Series({ms: band.get(ms, TRANSFER_BAND)[0] for ms in weighted.index})
+        hi = pd.Series({ms: band.get(ms, TRANSFER_BAND)[1] for ms in weighted.index})
+    else:
+        lo, hi = band
     # effects are negative: the weak end is the larger value, the strong end the smaller
-    weak = np.maximum(weighted * band[0], table.max(axis=1))
-    strong = np.minimum(weighted * band[1], table.min(axis=1))
+    weak = np.maximum(weighted * lo, table.max(axis=1))
+    strong = np.minimum(weighted * hi, table.min(axis=1))
     return {
         "effects": weighted,
         "weak": weak,
