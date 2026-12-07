@@ -758,6 +758,19 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         extra += ["care_cooled_share", "cool_zone_places"]
         out = out.join(hh[cols + [c for c in extra if c in hh.columns]])
         out["heat_deaths_per_100k"] = out["heat_deaths"] / out["population"] * 1e5
+    # land-use sink (kt CO2 per year, positive = removal), reported apart from the emissions (as LULUCF)
+    lu_mod = getattr(model, "landuse", None)
+    if lu_mod is not None and getattr(cfg, "land_use", None) is not None:
+        lu = lu_mod.run_landuse(cfg, pi_scenario, es)
+        for k in (
+            "sink_total",
+            "sink_baseline",
+            "sink_afforestation",
+            "sink_backlanes",
+            "sink_mixed_forest",
+            "sink_wind_land",
+        ):
+            out[f"lulucf_{k}"] = np.asarray(lu[k], dtype=float)
     return out
 
 
