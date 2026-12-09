@@ -740,6 +740,16 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
     ) / 1000
     # direct combustion (transport, buildings, industry fuels; without local power, district heat and imports), the
     # accounting of MAED-City
+    # road vehicles (cars and freight) in the energy balance: their fossil fuel times the transport emission factor,
+    # without the other transport fuels (buses, aviation, LPG) of emissions_transport
+    out["emissions_road"] = (
+        (
+            np.asarray(ed.get("transport_car_fossil", np.zeros(len(years))), dtype=float)
+            + np.asarray(ed.get("freight_fossil", np.zeros(len(years))), dtype=float)
+        )
+        * float(cfg.energy_supply.fuel_ef_transport_t_per_gwh)
+        / 1000.0
+    )
     out["emissions_direct"] = np.asarray(
         es.get("emissions_direct_combustion_kt", np.full(len(years), np.nan)), dtype=float
     )

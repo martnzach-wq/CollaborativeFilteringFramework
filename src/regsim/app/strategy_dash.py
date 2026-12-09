@@ -30,6 +30,7 @@ from regsim.app.strategy_adapter import (
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 C_SCEN, C_REF, C_CLIM, C_MARK = SERIES[0], "#8a8984", SERIES[1], INK2
+C_EXT = SERIES[6]  # values of other sources (ExternalSeries)
 BAND_RESP, BAND_CLIM = "rgba(37,125,224,0.16)", "rgba(244,114,48,0.18)"
 GOOD, CRITICAL = "#0aac23", "#dc3c3d"
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -427,9 +428,11 @@ def fig_series(
     targets: list[TargetSpec] | None = None,
     climate: pd.DataFrame | None = None,
     markers: list | None = None,
+    external: list | None = None,
 ) -> go.Figure:
     """A pathway: central line, response band (envelope of the bands), climate band (min-max over the climate
-    members, a separate envelope), reference lines, target markers and marked years (`Marker`)."""
+    members, a separate envelope), reference lines, values of other sources (`ExternalSeries`), target markers and
+    marked years (`Marker`)."""
     fig = go.Figure()
     y = display(central, spec)
     env = pd.concat([display(r, spec) for r in (bands or {}).values()] + [y], axis=1)
@@ -489,6 +492,29 @@ def fig_series(
                     line={"color": C_REF, "width": 2, "dash": "dash"},
                 )
             )
+    for ex in external or []:
+        if ex.quantity != spec.quantity:
+            continue
+        xs = pd.Series(dict(ex.values), dtype=float).sort_index()
+        if spec.relative_to is not None:
+            if spec.relative_to not in xs.index:
+                continue
+            xs = 100 * (xs / xs[spec.relative_to] - 1)
+        else:
+            xs = xs * spec.scale
+        fig.add_trace(
+            go.Scatter(
+                x=list(xs.index),
+                y=xs.values,
+                mode="lines+markers",
+                name=tr(ex.label, lang),
+                line={"color": C_EXT, "width": 1.5, "dash": ex.dash},
+                marker={"symbol": "square-open", "size": 8, "color": C_EXT},
+                hovertemplate="%{x}: %{y:.1f}<extra>"
+                + (tr(ex.help, lang) or tr(ex.label, lang))
+                + "</extra>",
+            )
+        )
     fig.add_trace(
         go.Scatter(x=list(y.index), y=y.values, name=t("model", lang), line={"color": C_SCEN, "width": 2})
     )
@@ -1461,6 +1487,7 @@ def create_strategy_app(
                 adapter.targets,
                 climate,
                 adapter.markers,
+                adapter.external_series,
             )
         if k in adapter.context_figures:
             return adapter.context_figures[k].make(lg)

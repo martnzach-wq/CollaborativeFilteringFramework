@@ -93,6 +93,18 @@ class Marker:
 
 
 @dataclass(frozen=True)
+class ExternalSeries:
+    """Values of another model or source drawn on the chart of a series for comparison, never part of the run (e.g.
+    the network emissions of a transport model next to the energy-balance emissions of this model)."""
+
+    quantity: str  # series whose chart carries the values
+    label: Text  # legend entry; names the source and its accounting
+    values: tuple[tuple[int, float], ...]  # (year, value) in the unit of the series before `scale`
+    help: Text = field(default_factory=dict)  # hover text
+    dash: str = "dot"
+
+
+@dataclass(frozen=True)
 class ContextFigure:
     """A chart that does not depend on the run (e.g. results of another model); `make(lang)` returns the figure."""
 
@@ -125,6 +137,7 @@ class StrategyAdapter:
     facets: list[Facet] = []  # groupings of the overview; the first is the default
     tags: dict[str, dict[str, str | tuple[str, ...]]] = {}  # chart key -> facet key -> section value(s)
     markers: list[Marker] = []  # years marked on the charts of given series
+    external_series: list[ExternalSeries] = []  # values of other sources on the charts of given series
     # charts independent of the run, shown among the overview charts
     context_figures: dict[str, ContextFigure] = {}
 

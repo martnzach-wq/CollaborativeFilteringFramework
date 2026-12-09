@@ -168,3 +168,18 @@ def test_markers_and_context_figures():
     assert not plain.layout.shapes  # no marker without the adapter's markers
     assert chart_keys(a)[-1] == "other_model"
     assert create_strategy_app(a, lang="en").server is not None
+
+
+def test_external_series_on_its_chart_only():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_adapter import ExternalSeries
+    from regsim.app.strategy_dash import fig_series
+
+    a = Toy()
+    ext = [ExternalSeries(a.pathways[0].quantity, {"en": "other model"}, ((2019, 10.0), (2030, 5.0)))]
+    central = a.run(a.defaults(), {})
+    fig = fig_series(a.pathways[0], central, "en", external=ext)
+    other = [d for d in fig.data if d.name == "other model"]
+    assert len(other) == 1 and list(other[0].x) == [2019, 2030]
+    assert list(other[0].y) == [0.0, -50.0]  # the chart shows % change against 2019, the series too
+    assert not [d for d in fig_series(a.pathways[0], central, "en").data if d.name == "other model"]
