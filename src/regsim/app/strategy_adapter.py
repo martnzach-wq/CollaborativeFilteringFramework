@@ -115,6 +115,7 @@ class StrategyAdapter:
     """Base class: a city overrides the attributes and `run`; bands, references and gaps are optional."""
 
     title: Text = {"de": "Strategie-Dashboard", "en": "Strategy dashboard"}
+    description: Text = {}  # one or two sentences under the title: what the page shows and how to use it
     sectors: dict[str, Text] = {}
     levers: list[LeverSpec] = []
     presets: dict[str, dict] = {}  # name -> {"label": Text, "multipliers": {key: m}, "options": {key: value}}

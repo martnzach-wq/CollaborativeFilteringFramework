@@ -183,3 +183,35 @@ def test_external_series_on_its_chart_only():
     assert len(other) == 1 and list(other[0].x) == [2019, 2030]
     assert list(other[0].y) == [0.0, -50.0]  # the chart shows % change against 2019, the series too
     assert not [d for d in fig_series(a.pathways[0], central, "en").data if d.name == "other model"]
+
+
+def test_baseline_drawn_on_every_chart_kind():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_dash import fig_lines, fig_series, fig_stack
+
+    a = Toy()
+    central = a.run({"pricing": 1.2, "trees": 1.0}, {})
+    base = ("Plan, unchanged", a.run(a.defaults(), {}))
+    names = lambda fig: [d.name for d in fig.data]  # noqa: E731
+    assert "Plan, unchanged" not in names(fig_series(a.pathways[0], central, "en"))
+    fig = fig_series(a.pathways[0], central, "en", baseline=base)
+    assert "Plan, unchanged" in names(fig)  # a smoothed line and its yearly hover points
+    parts = [
+        SeriesSpec("emissions", {"en": "e"}, {"en": "kt"}),
+        SeriesSpec("heat", {"en": "h"}, {"en": "kt"}),
+    ]
+    for stacked in (False, True):
+        fig = fig_lines(parts, central, "t", "en", stacked=stacked, baseline=base)
+        traces = [d for d in fig.data if d.name == "Plan, unchanged"]
+        assert len(traces) >= 2 and sum(d.showlegend is not False for d in traces) == 1
+    fig = fig_stack(parts, central, "t", "en", baseline=base)
+    assert names(fig).count("Plan, unchanged") == 1
+
+
+def test_description_under_the_title():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_dash import create_strategy_app
+
+    a = Toy()
+    a.description = {"en": "What this page shows."}
+    assert "What this page shows." in str(create_strategy_app(a, lang="en").layout)

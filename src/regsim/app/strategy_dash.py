@@ -31,6 +31,7 @@ INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 C_SCEN, C_REF, C_CLIM, C_MARK = SERIES[0], "#8a8984", SERIES[1], INK2
 C_EXT = SERIES[6]  # values of other sources (ExternalSeries)
+C_BASE = "#b4b2a9"  # the chosen scenario before the levers were moved
 BAND_RESP, BAND_CLIM = "rgba(37,125,224,0.16)", "rgba(244,114,48,0.18)"
 GOOD, CRITICAL = "#0aac23", "#dc3c3d"
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -62,6 +63,7 @@ TEXT = {
     "central": {"de": "zentral", "en": "central"},
     "target": {"de": "Ziel", "en": "Target"},
     "model": {"de": "Modell", "en": "Model"},
+    "baseline_legend": {"de": "{name}, unverändert", "en": "{name}, unchanged"},
     "margin": {"de": "Reserve", "en": "Margin"},
     "year": {"de": "Jahr", "en": "Year"},
     "climate_min": {"de": "Klima, ungünstigstes Mitglied", "en": "climate, worst member"},
@@ -293,6 +295,7 @@ TEXT = {
     },
 }
 INTRO = {"fontSize": "12px", "color": INK2, "margin": "8px 0"}
+DIMMED = {"visibility": "visible", "opacity": 0.6}
 # equally wide charts: as many columns of at least 420 px as fit; a lone chart keeps its column width
 GRID_STYLE = {"display": "grid", "gridTemplateColumns": "repeat(auto-fill, minmax(420px, 1fr))"}
 # collapsible section titles: a shaded bar with a coloured edge, so that they read as headings that open and close
@@ -429,10 +432,11 @@ def fig_series(
     climate: pd.DataFrame | None = None,
     markers: list | None = None,
     external: list | None = None,
+    baseline: tuple[str, pd.DataFrame] | None = None,
 ) -> go.Figure:
     """A pathway: central line, response band (envelope of the bands), climate band (min-max over the climate
-    members, a separate envelope), reference lines, values of other sources (`ExternalSeries`), target markers and
-    marked years (`Marker`)."""
+    members, a separate envelope), reference lines, values of other sources (`ExternalSeries`), the chosen scenario
+    before the levers were moved (`baseline`: label and results), target markers and marked years (`Marker`)."""
     fig = go.Figure()
     y = display(central, spec)
     env = pd.concat([display(r, spec) for r in (bands or {}).values()] + [y], axis=1)
@@ -513,6 +517,16 @@ def fig_series(
                 hovertemplate="%{x}: %{y:.1f}<extra>"
                 + (tr(ex.help, lang) or tr(ex.label, lang))
                 + "</extra>",
+            )
+        )
+    if baseline is not None and spec.quantity in baseline[1].columns:
+        b = display(baseline[1], spec).dropna()
+        fig.add_trace(
+            go.Scatter(
+                x=list(b.index),
+                y=b.values,
+                name=baseline[0],
+                line={"color": C_BASE, "width": 2.5, "dash": "dot"},
             )
         )
     fig.add_trace(
@@ -610,11 +624,13 @@ def fig_stack(
     unit: str = "",
     bands: dict[str, pd.DataFrame] | None = None,
     climate: pd.DataFrame | None = None,
+    baseline: tuple[str, pd.DataFrame] | None = None,
 ) -> go.Figure:
     """Composition at the milestone years: stacked bars, categorical slots in fixed order, 2px surface gaps. With a
     band, whiskers at the top of each segment give the range of the cumulative value (e.g. the top of the PT
     segment of a modal split is the share of walking, cycling and PT): blue the response band, orange the climate
-    band."""
+    band. With a `baseline`, grey ticks mark the top of each segment in the chosen scenario before the levers were
+    moved."""
     years = [y for y in MILESTONES if y in central.index]
     x = [str(y) for y in years]
     fig = go.Figure()
@@ -666,6 +682,20 @@ def fig_stack(
                 )
             )
             shown = True
+    if baseline is not None and all(p.quantity in baseline[1].columns for p in parts):
+        tops = [
+            sum(display(baseline[1], p).reindex(years) for p in parts[: i + 1]) for i in range(len(parts))
+        ]
+        fig.add_trace(
+            go.Scatter(
+                x=[xx for _ in tops for xx in x],
+                y=[v for top in tops for v in top.values],
+                mode="markers",
+                marker={"symbol": "line-ew", "size": 34, "line": {"color": INK, "width": 1.5}},
+                name=baseline[0],
+                hoverinfo="skip",
+            )
+        )
     fig.update_layout(barmode="stack", bargap=0.3, legend={"traceorder": "normal"})
     _layout(fig, title, unit)
     fig.update_layout(hovermode="x")
@@ -686,10 +716,12 @@ def fig_lines(
     stacked: bool = False,
     bands: dict[str, pd.DataFrame] | None = None,
     climate: pd.DataFrame | None = None,
+    baseline: tuple[str, pd.DataFrame] | None = None,
 ) -> go.Figure:
     """Several series over the years: lines in the categorical order, or stacked areas for parts of a total. With a
     band, each line gets its envelope in its own colour (response band plain, climate band hatched); stacked areas
-    show no band (their total has its own chart)."""
+    show no band (their total has its own chart). With a `baseline`, the chosen scenario before the levers were
+    moved is drawn dotted: each line in its own colour, for stacked areas the top of each area in grey."""
     fig = go.Figure()
     families = [] if stacked else _band_runs(bands, climate, [p.quantity for p in parts])
     in_legend: set[str] = set()
@@ -738,6 +770,25 @@ def fig_lines(
                 **({"stackgroup": "one", "fillcolor": colour} if stacked else {}),
             )
         )
+    if baseline is not None:
+        shown = [p for p in parts if p.quantity in central.columns and p.quantity in baseline[1].columns]
+        for i, p in enumerate(shown):
+            b = (
+                sum(display(baseline[1], q) for q in shown[: i + 1]) if stacked else display(baseline[1], p)
+            ).dropna()
+            colour = INK2 if stacked else SERIES[parts.index(p) % len(SERIES)]
+            fig.add_trace(
+                go.Scatter(
+                    x=list(b.index),
+                    y=b.values,
+                    name=baseline[0],
+                    legendgroup="baseline",
+                    showlegend=i == 0,
+                    line={"color": colour, "width": 1.5, "dash": "dot"},
+                    opacity=0.8,
+                    hoverinfo="skip",
+                )
+            )
     fig.update_layout(legend={"traceorder": "normal"})
     return _layout(fig, title, unit)
 
@@ -1230,7 +1281,8 @@ def create_strategy_app(
         contents = {
             "overview": [
                 html.P([t("intro_overview", lg), info(t("h_targets_marker", lg))], style=INTRO),
-                dcc.Loading(html.Div(id="overview-graphs")),
+                # the charts stay in view (dimmed) while they are recomputed, so old and new can be compared
+                dcc.Loading(html.Div(id="overview-graphs"), overlay_style=DIMMED, delay_show=300),
             ],
             "targets": [
                 html.P(t("intro_targets", lg), style=INTRO),
@@ -1309,10 +1361,25 @@ def create_strategy_app(
             dcc.Store(id="opts", data=default_opts),
             html.Div(
                 [
-                    html.H2(
-                        id="title",
-                        children=tr(adapter.title, lang),
-                        style={"margin": "0", "fontSize": "20px"},
+                    html.Div(
+                        [
+                            html.H2(
+                                id="title",
+                                children=tr(adapter.title, lang),
+                                style={"margin": "0", "fontSize": "20px"},
+                            ),
+                            html.P(
+                                id="description",
+                                children=tr(adapter.description, lang),
+                                style={
+                                    "margin": "2px 0 0",
+                                    "fontSize": "12px",
+                                    "color": INK2,
+                                    "maxWidth": "1100px",
+                                    **({} if adapter.description else {"display": "none"}),
+                                },
+                            ),
+                        ]
                     ),
                     dcc.RadioItems(
                         id="lang-pick",
@@ -1372,6 +1439,7 @@ def create_strategy_app(
         Output("page", "children"),
         Output("lang", "data"),
         Output("title", "children"),
+        Output("description", "children"),
         Input("lang-pick", "value"),
         State("mults", "data"),
         State("opts", "data"),
@@ -1381,7 +1449,12 @@ def create_strategy_app(
         prevent_initial_call=True,
     )
     def _language(lg, mults, opts, facet, preset, tab):
-        return page(lg, mults, opts, facet, preset, tab), lg, tr(adapter.title, lg)
+        return (
+            page(lg, mults, opts, facet, preset, tab),
+            lg,
+            tr(adapter.title, lg),
+            tr(adapter.description, lg),
+        )
 
     @app.callback(
         Output({"type": "lever", "key": ALL}, "value"),
@@ -1465,6 +1538,17 @@ def create_strategy_app(
         climate = _climate(mk, ok) if "climate" in (bands or []) else None
         return central, band_runs, climate
 
+    def baseline(name: str | None, mults: dict, opts: dict, lg: str) -> tuple[str, pd.DataFrame] | None:
+        """The chosen scenario as loaded, when the levers or assumptions differ from it (central run, cached)."""
+        if name not in presets:
+            return None
+        mm, oo = _preset_values(presets[name], opts)
+        mm = {k: round(float(v), 2) for k, v in mm.items()}
+        if keys(mm, oo) == keys(mults, opts):
+            return None
+        label = t("baseline_legend", lg).format(name=tr(presets[name]["label"], lg))
+        return label, _run(*keys(mm, oo))
+
     def references(opts: dict) -> dict:
         """References of the charts; the live reference is the run with every lever at its lowest setting under the
         chosen assumptions (cached like every run)."""
@@ -1476,7 +1560,10 @@ def create_strategy_app(
 
     series = {s.quantity: s for s in adapter.pathways}
 
-    def chart_figure(k: str, central, band_runs, lg: str, climate=None, refs=None) -> go.Figure:
+    def chart_figure(
+        k: str, central, band_runs, lg: str, climate=None, refs=None, baseline=None
+    ) -> go.Figure:
+        """One chart; `baseline` (label, results) is the chosen scenario before the levers were moved."""
         if k in series:
             return fig_series(
                 series[k],
@@ -1488,6 +1575,7 @@ def create_strategy_app(
                 climate,
                 adapter.markers,
                 adapter.external_series,
+                baseline,
             )
         if k in adapter.context_figures:
             return adapter.context_figures[k].make(lg)
@@ -1495,9 +1583,11 @@ def create_strategy_app(
         if k in adapter.lines:
             parts = adapter.lines[k]
             stacked = k in adapter.stacked_lines
-            return fig_lines(parts, central, title, lg, tr(parts[0].unit, lg), stacked, band_runs, climate)
+            return fig_lines(
+                parts, central, title, lg, tr(parts[0].unit, lg), stacked, band_runs, climate, baseline
+            )
         parts = adapter.stacks[k]
-        return fig_stack(parts, central, title, lg, tr(parts[0].unit, lg), band_runs, climate)
+        return fig_stack(parts, central, title, lg, tr(parts[0].unit, lg), band_runs, climate, baseline)
 
     def sectioned(facet, keys: list[str], make, lg: str) -> list:
         """Collapsible sections of the chosen grouping, each a grid of equally wide charts made by make(i, key)."""
@@ -1551,8 +1641,9 @@ def create_strategy_app(
         Input("bands", "value"),
         State({"type": "ov-fig", "key": ALL}, "id"),
         State("lang", "data"),
+        State("preset", "value"),
     )
-    def _update(mults, opts, bands, fig_ids, lg):
+    def _update(mults, opts, bands, fig_ids, lg, preset):
         central, band_runs, climate = results(mults, opts, bands)
         status = target_status(central, adapter.targets, band_runs, climate)
         rows = status_rows(status, adapter.targets, lg)
@@ -1626,7 +1717,8 @@ def create_strategy_app(
                 )
             )
         refs = references(opts)
-        figs = {k: chart_figure(k, central, band_runs, lg, climate, refs) for k in chart_keys(adapter)}
+        base = baseline(preset, mults, opts, lg)
+        figs = {k: chart_figure(k, central, band_runs, lg, climate, refs, base) for k in chart_keys(adapter)}
         return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
 
     @app.callback(
