@@ -29,7 +29,7 @@ from regsim.app.strategy_adapter import (
 # reference palette (dataviz skill): categorical slots in fixed order, status colours reserved
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-C_SCEN, C_REF, C_CLIM = SERIES[0], "#8a8984", SERIES[1]
+C_SCEN, C_REF, C_CLIM, C_MARK = SERIES[0], "#8a8984", SERIES[1], INK2
 BAND_RESP, BAND_CLIM = "rgba(37,125,224,0.16)", "rgba(244,114,48,0.18)"
 GOOD, CRITICAL = "#0aac23", "#dc3c3d"
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -426,9 +426,10 @@ def fig_series(
     references: dict[str, dict] | None = None,
     targets: list[TargetSpec] | None = None,
     climate: pd.DataFrame | None = None,
+    markers: list | None = None,
 ) -> go.Figure:
     """A pathway: central line, response band (envelope of the bands), climate band (min-max over the climate
-    members, a separate envelope), reference lines and target markers."""
+    members, a separate envelope), reference lines, target markers and marked years (`Marker`)."""
     fig = go.Figure()
     y = display(central, spec)
     env = pd.concat([display(r, spec) for r in (bands or {}).values()] + [y], axis=1)
@@ -530,6 +531,22 @@ def fig_series(
                     hovertemplate="%{y:.1f} (%{text})<extra>" + t(key, lang) + "</extra>",
                 )
             )
+    for mk in markers or []:
+        if spec.quantity not in mk.quantities:
+            continue
+        fig.add_vline(x=mk.year, line={"color": C_MARK, "width": 1.5, "dash": "dashdot"})
+        fig.add_annotation(
+            x=mk.year,
+            y=1,
+            yref="paper",
+            text=tr(mk.label, lang),
+            hovertext=tr(mk.help, lang) or None,
+            showarrow=False,
+            textangle=-90,
+            xanchor="right",
+            yanchor="top",
+            font={"size": 10, "color": C_MARK},
+        )
     return _layout(fig, tr(spec.label, lang), tr(spec.unit, lang))
 
 
@@ -1443,7 +1460,10 @@ def create_strategy_app(
                 adapter.references if refs is None else refs,
                 adapter.targets,
                 climate,
+                adapter.markers,
             )
+        if k in adapter.context_figures:
+            return adapter.context_figures[k].make(lg)
         title = tr(adapter.sectors[k], lg) if k in adapter.sectors else k
         if k in adapter.lines:
             parts = adapter.lines[k]

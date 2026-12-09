@@ -8,6 +8,7 @@ data-gap register. Labels are given per language ({"de": ..., "en": ...}).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -81,6 +82,23 @@ class OptionSpec:
     default: str = ""
 
 
+@dataclass(frozen=True)
+class Marker:
+    """A year marked by a vertical line on the charts of the given series (e.g. the weather year of another model)."""
+
+    year: int
+    label: Text
+    quantities: tuple[str, ...]  # series whose charts carry the marker
+    help: Text = field(default_factory=dict)  # hover text
+
+
+@dataclass(frozen=True)
+class ContextFigure:
+    """A chart that does not depend on the run (e.g. results of another model); `make(lang)` returns the figure."""
+
+    make: Callable[[str], object]
+
+
 class StrategyAdapter:
     """Base class: a city overrides the attributes and `run`; bands, references and gaps are optional."""
 
@@ -106,6 +124,9 @@ class StrategyAdapter:
     sections: list[tuple[Text, list[str]]] = []  # fixed overview sections (used when there are no facets)
     facets: list[Facet] = []  # groupings of the overview; the first is the default
     tags: dict[str, dict[str, str | tuple[str, ...]]] = {}  # chart key -> facet key -> section value(s)
+    markers: list[Marker] = []  # years marked on the charts of given series
+    # charts independent of the run, shown among the overview charts
+    context_figures: dict[str, ContextFigure] = {}
 
     def defaults(self) -> dict[str, float]:
         return {lv.key: 1.0 for lv in self.levers}
@@ -138,7 +159,12 @@ OTHER: Text = {"de": "Weitere", "en": "Other"}
 
 def chart_keys(adapter: StrategyAdapter) -> list[str]:
     """Keys of the overview charts (pathway quantities and stack keys) in the order the adapter tags them."""
-    known = [s.quantity for s in adapter.pathways] + list(adapter.stacks) + list(adapter.lines)
+    known = (
+        [s.quantity for s in adapter.pathways]
+        + list(adapter.stacks)
+        + list(adapter.lines)
+        + list(adapter.context_figures)
+    )
     return [k for k in adapter.tags if k in known] + [k for k in known if k not in adapter.tags]
 
 

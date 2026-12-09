@@ -148,3 +148,23 @@ def test_overview_sections_by_facet():
     assert [(s[1], s[2]) for s in goal] == [(["mob", "emissions"], True), (["emissions"], False)]
     sector = overview_sections(a, "sector")
     assert [s[1] for s in sector] == [["mob"], ["emissions"]] and sector[1][0]["en"] == "Other"
+
+
+def test_markers_and_context_figures():
+    pytest.importorskip("dash")
+    import plotly.graph_objects as go
+
+    from regsim.app.strategy_adapter import ContextFigure, Marker, chart_keys
+    from regsim.app.strategy_dash import create_strategy_app, fig_series
+
+    a = Toy()
+    a.markers = [Marker(2032, {"en": "weather year"}, ("emissions",), {"en": "another model"})]
+    a.context_figures = {"other_model": ContextFigure(lambda lg: go.Figure(layout={"title": {"text": lg}}))}
+    central = a.run(a.defaults(), {})
+    fig = fig_series(a.pathways[0], central, "en", markers=a.markers)
+    assert [s.x0 for s in fig.layout.shapes] == [2032]
+    assert fig.layout.annotations[0].text == "weather year"
+    plain = fig_series(a.pathways[0], central, "en")
+    assert not plain.layout.shapes  # no marker without the adapter's markers
+    assert chart_keys(a)[-1] == "other_model"
+    assert create_strategy_app(a, lang="en").server is not None

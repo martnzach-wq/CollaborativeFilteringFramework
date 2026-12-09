@@ -738,8 +738,14 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         + np.asarray(ed["service_dh"])
         + np.asarray(ed.get("industry_dh", np.zeros(len(years))))
     ) / 1000
+    # direct combustion (transport, buildings, industry fuels; without local power, district heat and imports), the
+    # accounting of MAED-City
+    out["emissions_direct"] = np.asarray(
+        es.get("emissions_direct_combustion_kt", np.full(len(years), np.nan)), dtype=float
+    )
     for q in (
         "emissions_total",
+        "emissions_direct",
         "emissions_transport",
         "emissions_buildings",
         "emissions_industry",
@@ -771,6 +777,7 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
             "sink_wind_land",
         ):
             out[f"lulucf_{k}"] = np.asarray(lu[k], dtype=float)
+        out["emissions_territorial_net_of_sink"] = out["emissions_territorial"] - out["lulucf_sink_total"]
     return out
 
 
