@@ -788,10 +788,11 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         ):
             out[f"lulucf_{k}"] = np.asarray(lu[k], dtype=float)
         out["emissions_territorial_net_of_sink"] = out["emissions_territorial"] - out["lulucf_sink_total"]
-    # flooding submodel: design event per year, flooded areas scaled to the domain model of the city
+    # flooding submodel: design event per year, flooded areas scaled to the domain model of the city; measure paths
+    # scale with the scenario PI
     fl_mod = getattr(model, "flooding", None)
     if fl_mod is not None and getattr(cfg, "flooding", None) is not None:
-        out = out.join(fl_mod.run_flooding(cfg, years=years))
+        out = out.join(fl_mod.run_flooding(cfg, years=years, pi=pi_scenario))
     return out
 
 
