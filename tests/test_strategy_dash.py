@@ -183,6 +183,14 @@ def test_external_series_on_its_chart_only():
     assert len(other) == 1 and list(other[0].x) == [2019, 2030]
     assert list(other[0].y) == [0.0, -50.0]  # the chart shows % change against 2019, the series too
     assert not [d for d in fig_series(a.pathways[0], central, "en").data if d.name == "other model"]
+    assert other[0].visible is True
+    hid = [
+        ExternalSeries(
+            a.pathways[0].quantity, {"en": "hidden"}, ((2019, 10.0),), symbol="diamond", hidden=True
+        )
+    ]
+    h = [d for d in fig_series(a.pathways[0], central, "en", external=hid).data if d.name == "hidden"][0]
+    assert h.visible == "legendonly" and h.marker.symbol == "diamond"
 
 
 def test_baseline_drawn_on_every_chart_kind():

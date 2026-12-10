@@ -512,8 +512,9 @@ def fig_series(
                 y=xs.values,
                 mode="lines+markers",
                 name=tr(ex.label, lang),
+                visible="legendonly" if ex.hidden else True,
                 line={"color": C_EXT, "width": 1.5, "dash": ex.dash},
-                marker={"symbol": "square-open", "size": 8, "color": C_EXT},
+                marker={"symbol": ex.symbol, "size": 8, "color": C_EXT},
                 hovertemplate="%{x}: %{y:.1f}<extra>"
                 + (tr(ex.help, lang) or tr(ex.label, lang))
                 + "</extra>",

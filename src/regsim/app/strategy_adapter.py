@@ -102,6 +102,8 @@ class ExternalSeries:
     values: tuple[tuple[int, float], ...]  # (year, value) in the unit of the series before `scale`
     help: Text = field(default_factory=dict)  # hover text
     dash: str = "dot"
+    symbol: str = "square-open"  # marker symbol
+    hidden: bool = False  # True: listed in the legend, shown after a click on it
 
 
 @dataclass(frozen=True)
