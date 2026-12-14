@@ -700,7 +700,7 @@ def fig_stack(
             )
         )
     for j, p in enumerate(overlays):
-        colour = INK if j == 0 else SERIES[(len(parts) + j) % len(SERIES)]
+        colour = SERIES[-1 - j]  # the last colours of the order: not used by the bars of up to 6 parts
         fig.add_trace(
             go.Scatter(
                 x=x,
