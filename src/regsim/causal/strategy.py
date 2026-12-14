@@ -738,6 +738,35 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         + np.asarray(ed["service_dh"])
         + np.asarray(ed.get("industry_dh", np.zeros(len(years))))
     ) / 1000
+
+    # supply mixes (GWh): local electricity generation by source and the net import (demand minus local generation,
+    # negative for an export), district-heat generation by source, space heating of the households by carrier;
+    # "other" is the rest of the model total (hydro and biomethane CHP; geothermal heat and biomethane CHP)
+    def arr(d, k):
+        return np.asarray(d.get(k, np.zeros(len(years))), dtype=float)
+
+    power = {"pv": "power_pv", "wind": "power_wind", "biomass_chp": "power_biomass_chp_el"}
+    power |= {"waste_chp": "power_waste_chp_el", "fossil": "power_fossil"}
+    for k, v in power.items():
+        out[f"power_supply_{k}"] = arr(es, v)
+    out["power_supply_other"] = arr(es, "power_total") - sum(out[f"power_supply_{k}"] for k in power)
+    out["power_net_import"] = arr(es, "net_imported_electricity")
+    heat = {
+        "biomass_chp": "heat_biomass_chp",
+        "waste_chp": "heat_waste_chp",
+        "gas": "heat_gas",
+        "oil": "heat_oil",
+    }
+    heat |= {"heat_pump": "heat_pump", "electric_boiler": "heat_electric_boiler"}
+    for k, v in heat.items():
+        out[f"district_heat_supply_{k}"] = arr(es, v)
+    out["district_heat_supply_other"] = arr(es, "total_heat_supply") - sum(
+        out[f"district_heat_supply_{k}"] for k in heat
+    )
+    carriers = {"biomass": "biomass", "solar": "solar", "district_heat": "dh", "electricity": "electric"}
+    carriers["fossil"] = "fossil"
+    for k, v in carriers.items():
+        out[f"space_heating_households_{k}"] = arr(ed, f"hh_heating_{v}")
     # direct combustion (transport, buildings, industry fuels; without local power, district heat and imports), the
     # accounting of MAED-City
     # road vehicles (cars and freight) in the energy balance: their fossil fuel times the transport emission factor,

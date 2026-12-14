@@ -631,9 +631,11 @@ def fig_stack(
     band, whiskers at the top of each segment give the range of the cumulative value (e.g. the top of the PT
     segment of a modal split is the share of walking, cycling and PT): blue the response band, orange the climate
     band. With a `baseline`, grey ticks mark the top of each segment in the chosen scenario before the levers were
-    moved."""
+    moved. Parts marked `overlay` are drawn as lines with markers over the bars and do not enter the stack."""
     years = [y for y in MILESTONES if y in central.index]
     x = [str(y) for y in years]
+    overlays = [p for p in parts if p.overlay]
+    parts = [p for p in parts if not p.overlay]
     fig = go.Figure()
     for i, p in enumerate(parts):
         v = display(central, p).loc[years]
@@ -697,6 +699,30 @@ def fig_stack(
                 hoverinfo="skip",
             )
         )
+    for j, p in enumerate(overlays):
+        colour = INK if j == 0 else SERIES[(len(parts) + j) % len(SERIES)]
+        fig.add_trace(
+            go.Scatter(
+                x=x,
+                y=display(central, p).loc[years].values,
+                mode="lines+markers",
+                line={"color": colour, "width": 2},
+                marker={"color": colour, "size": 7},
+                name=tr(p.label, lang),
+            )
+        )
+        if baseline is not None and p.quantity in baseline[1].columns:
+            fig.add_trace(
+                go.Scatter(
+                    x=x,
+                    y=display(baseline[1], p).reindex(years).values,
+                    mode="markers",
+                    marker={"symbol": "line-ew", "size": 18, "line": {"color": INK, "width": 1.5}},
+                    name=baseline[0],
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
+            )
     fig.update_layout(barmode="stack", bargap=0.3, legend={"traceorder": "normal"})
     _layout(fig, title, unit)
     fig.update_layout(hovermode="x")

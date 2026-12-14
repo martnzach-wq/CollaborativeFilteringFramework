@@ -216,6 +216,24 @@ def test_baseline_drawn_on_every_chart_kind():
     assert names(fig).count("Plan, unchanged") == 1
 
 
+def test_stack_overlay_is_a_line_not_a_bar():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_dash import fig_stack
+
+    a = Toy()
+    central = a.run(a.defaults(), {})
+    parts = [
+        SeriesSpec("emissions", {"en": "e"}, {"en": "kt"}),
+        SeriesSpec("heat", {"en": "import"}, {"en": "kt"}, overlay=True),
+    ]
+    fig = fig_stack(parts, central, "t", "en", baseline=("Plan", central))
+    bars = [d for d in fig.data if d.type == "bar"]
+    line = [d for d in fig.data if d.name == "import"]
+    assert [d.name for d in bars] == ["e"]
+    assert len(line) == 1 and line[0].mode == "lines+markers"
+    assert list(line[0].y) == list(central.loc[[int(x) for x in line[0].x], "heat"])
+
+
 def test_description_under_the_title():
     pytest.importorskip("dash")
     from regsim.app.strategy_dash import create_strategy_app
