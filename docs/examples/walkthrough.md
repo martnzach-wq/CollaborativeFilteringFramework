@@ -31,7 +31,8 @@ prediction carries a conformal interval.
 
 ```python
 from regsim.api.runtime import fit
-f = fit(RunConfig.from_yaml("configs/example.yaml"))   # cached by config hash
+
+f = fit(RunConfig.from_yaml("configs/example.yaml"))  # cached by config hash
 V.coverage_matrix(f.data)
 ```
 
