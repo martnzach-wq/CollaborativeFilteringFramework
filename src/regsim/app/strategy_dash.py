@@ -644,7 +644,12 @@ def fig_stack(
                 x=x,
                 y=v.values,
                 name=tr(p.label, lang),
-                marker={"color": SERIES[i % len(SERIES)], "line": {"color": "#ffffff", "width": 2}},
+                marker={
+                    "color": SERIES[i % len(SERIES)],
+                    "line": {"color": "#ffffff", "width": 2},
+                    # beyond the eight colours the order repeats with hatching
+                    "pattern": {"shape": "/" if i >= len(SERIES) else "", "fgcolor": "#ffffff"},
+                },
             )
         )
     families = _band_runs(bands, climate, [p.quantity for p in parts])

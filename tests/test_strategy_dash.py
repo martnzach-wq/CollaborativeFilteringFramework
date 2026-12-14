@@ -234,6 +234,17 @@ def test_stack_overlay_is_a_line_not_a_bar():
     assert list(line[0].y) == list(central.loc[[int(x) for x in line[0].x], "heat"])
 
 
+def test_stack_parts_beyond_the_palette_are_hatched():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_dash import SERIES, fig_stack
+
+    a = Toy()
+    central = a.run(a.defaults(), {})
+    parts = [SeriesSpec("emissions", {"en": f"p{i}"}, {"en": "kt"}) for i in range(len(SERIES) + 1)]
+    bars = [d for d in fig_stack(parts, central, "t", "en").data if d.type == "bar"]
+    assert [d.marker.pattern.shape for d in bars] == [""] * len(SERIES) + ["/"]
+
+
 def test_description_under_the_title():
     pytest.importorskip("dash")
     from regsim.app.strategy_dash import create_strategy_app
