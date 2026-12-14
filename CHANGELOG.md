@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Strategy dashboard: the stable y axis (D75) leaves charts with categories on the y axis or with several y axes alone; the overview failed on such context figures ("could not convert string to float").
+
 ## 0.9.3
 - Calibration targets for the SD model from the KNOWING deliverables D1.3, D3.3, D3.4a/b and D3.5 (`configs/sd_calibration_targets.csv`, `docs/causal/demonstrator_calibration_targets.md`): ABM light trips and passenger-km by mode 2019–2050, single-measure effects, Coping Types, CDD, energy supply and microclimate coverage.
 - `sd_knowing.runner` uses the centroid method for passenger-km by default (D22).
