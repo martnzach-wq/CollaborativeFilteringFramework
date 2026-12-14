@@ -283,3 +283,19 @@ def test_y_extent_of_stacked_bars_with_whiskers():
     )
     fig.update_layout(barmode="stack")
     assert y_extent(fig) == (0.0, 6.0)
+
+
+def test_charts_with_categories_or_subplots_keep_their_y_axes():
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    from regsim.app.strategy_dash import hold_y, y_extent
+
+    dumbbell = go.Figure(go.Scatter(x=[10.0, 12.0], y=["PV", "PV"], mode="lines"))
+    assert y_extent(dumbbell) is None
+    assert hold_y(dumbbell, [0.0, 1.0]) == [0.0, 1.0]
+    assert dumbbell.layout.yaxis.range is None
+    panels = make_subplots(rows=2, cols=1)
+    panels.add_trace(go.Scatter(x=[1, 2], y=[1.0, 2.0]), row=1, col=1)
+    panels.add_trace(go.Scatter(x=[1, 2], y=[3.0, 4.0]), row=2, col=1)
+    assert y_extent(panels) is None
