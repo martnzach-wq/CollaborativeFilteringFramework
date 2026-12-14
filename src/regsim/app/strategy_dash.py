@@ -871,9 +871,12 @@ PAD = 0.05
 
 def y_extent(fig: go.Figure) -> tuple[float, float] | None:
     """Lowest and highest value drawn by a chart, hidden traces included: stacked bars as their cumulative tops and
-    bottoms, markers with their whiskers."""
+    bottoms, markers with their whiskers. None for a chart with categories on the y axis (e.g. a dumbbell chart of a
+    city) or with several y axes (subplots): such charts keep their own axes."""
     import numpy as np
 
+    if "yaxis2" in fig.layout.to_plotly_json():
+        return None
     lo, hi = np.inf, -np.inf
     stack = fig.layout.barmode == "stack"
     pos: dict = {}
@@ -881,7 +884,10 @@ def y_extent(fig: go.Figure) -> tuple[float, float] | None:
     for tr_ in fig.data:
         if tr_.type not in ("scatter", "bar") or tr_.y is None:
             continue
-        y = np.asarray(tr_.y, dtype=float)
+        try:
+            y = np.asarray(tr_.y, dtype=float)
+        except (TypeError, ValueError):  # categories on the y axis
+            return None
         if tr_.type == "bar" and stack:
             for xx, v in zip(tr_.x, y, strict=True):
                 if np.isfinite(v):
