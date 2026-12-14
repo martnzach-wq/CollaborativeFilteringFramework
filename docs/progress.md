@@ -1,4 +1,55 @@
 # Progress
+## Transfer framework and strategy interface (2026-11-27)
+
+- `docs/causal/transfer_framework.md`: decomposition of measure effects, measure catalogue for all modules, transfer of the reference pathway (regsim covers demography, climate, income and coping types; the mobility base year and the energy balance by sector and carrier stay local), strategy interface (D57).
+- `regsim.config.StrategyFile`, `regsim.causal.strategy` (catalogue, `apply_strategy`, `check_outcomes`), template `configs/strategies/vienna_klimafahrplan.yaml` (values to be taken from the documents); SD branch: CETS row overrides and area-toll exposure. Tests `tests/test_strategy.py`.
+- Energy levers restored (D58): reference energy demand from the MAED-City BAU of D3.x, supply held at 2019; the strategy interface maps shares of the way to CETS per sector and technology group.
+- Reference EV share from the MAED-City BAU (D59): reference final energy 2050 within ±3.5 % of the MAED-City BAU.
+- Stated and solved strategy measures with a solver against outcome targets (D61); external city configurations through `KNOWING_CITY_CONFIGS` (SD branch); city-specific inputs stay in their own repositories.
+- Microclimate levers (D60): tree planting and unsealing decoupled from traffic calming by default, in shares of the PALM-4U pathway or natural units (trees, ha); coupling kept for the demonstrator runs; strategy catalogue measures `greening` and `unsealing`.
+
+## SD Tallinn on the full ABM light export (2026-11-26)
+
+- Base year from the ABM light table (D47), coping types by compliance (D48), effects as car trips and value of time 11.37 EUR/h checked against HEATCO and Rail Baltica (D49), targets from the full export (D50), logit mode choice (D51): car share of pkm optimised within 0.01 of ABM light in 2030–2050.
+- Naples and South Westphalia on their ABM light exports with logit mode choice (D52); populations from the ABM light demand inputs.
+- Cross test: PT optimisation and 15-minute city transfer within about 1 point; pricing measures do not (scheme scope differs by city); effects RMS 2.7–6.6 points against 1.0–1.2 own.
+- Coping-type shares in regsim (D54): curated table, registry, estimate for unsurveyed countries (leave-one-out error 3.9 points per type against 7.0 for the plain mean); tests `tests/test_coping.py`; 185 unit tests pass.
+- Transfer by semi-elasticities (D55); Granollers on the common mechanisms with transferred factors (all measures 2040 −9.8 % car trips).
+- Similarity-weighted donors with settlement structure and empirical transfer band 0.27–3.5 × (D56); Granollers all measures 2040 −12.5 % (−3 % to −39 %).
+- Open: more ABM light regions as donors (a second polycentric rural region, a small walkable city); explicit scope of pricing schemes.
+
+## SD destination-weighted mode change and coping sensitivity (2026-11-25)
+
+- Mode change weighted by destination share (D43); cycling factor now identified (Tallinn 1.85, Naples 10.7, South Westphalia 0.75); Tallinn coping-type sensitivity 2050 (D44, off by default).
+- Coping types start from their own mode split (D45); Tallinn profile strength and value-of-time profile adjusted so that type differences stay stable (D46).
+
+## SD active modes and EV fleet (2026-11-25)
+
+- Perceived-time levers for cycling, traffic calming and the 15-minute city (D41), held with their lever in single-measure runs; Tallinn EV 18 / 45 / 80 % linked to the sales-ban compliance by coping type (D42); joint recalibration of Tallinn, Naples and South Westphalia (car share of pkm 2050 optimised 0.22 / 0.25 / 0.49).
+- Tests: `tests/test_sd_knowing.py` and `tests/test_sd_bridge.py` pass (10).
+- Open: cycling factor at its lower bound, since the push measures already raise the bicycle share to the ABM light pathway level.
+
+## SD checks against IESopt and MAED-City (2026-11-25)
+
+- Energy supply fixed (district-heating gap, electrolyser demand) and checked against IESopt 2050; fuel-specific CO2 factors and other passenger transport fuels (D37); direct CO2 within 0–8 % of MAED-City for Naples and South Westphalia up to 2035 and for Tallinn from 2030.
+- Tests: 181 unit tests pass (1 skipped); 43 acceptance tests pass (1 skipped) with the SD model's `main` checkout, to which the M7 criteria refer.
+
+## SD class-R recalibration (2026-11-25)
+
+- OD traffic counted with 0.5 in the energy balance (D31), MAED industry convention (D33), class-R calibration of Tallinn, Naples and South Westphalia against the ABM light trajectories (D32); SD branch `claude/demonstrator-calibration`.
+- Open: OD-zone populations; Naples and South Westphalia car energy above MAED-City by 70 % and 22 %.
+
+## SD microclimate and demonstrator inputs (2026-11-25)
+
+- SD repository (branch `claude/demonstrator-calibration`): microclimate submodel calibrated on the Tallinn PALM-4U table and coupled through the CDD; CDD from MAED-City; Naples demand and supply from D3.4a; city transport energy factors; trip-length classes for Naples and South Westphalia. Decisions D26–D30.
+- Open: OD-zone populations (commuter statistics not reachable from this environment), class-R recalibration of base attractiveness and damping to the ABM reference trajectories (BAU drift in Tallinn and South Westphalia), boundary between OD traffic and resident energy.
+
+## SD calibration inputs from the demonstrator deliverables (2026-11-25)
+
+- Calibration targets extracted from D1.3, D3.3, D3.4a/b and D3.5: `configs/sd_calibration_targets.csv`, `docs/causal/demonstrator_calibration_targets.md`. Decisions D22–D25.
+- SD repository, branch `claude/demonstrator-calibration`: South Westphalia as fourth demonstrator (MAED-City and IESopt inputs reconstructed from D3.5), Naples policy paths from D3.4a, regional Coping Types; fixes for the double-counted manufacturing total and the zero wind/hydro generation.
+- Open: class-R recalibration of all four demonstrators to the 2019 targets; city-specific transport energy factors; populations of the OD zones; MAED-City and IESopt inputs for Naples from D3.4a.
+
 ## M7 follow-up: effect source of `what_if` (2026-11-24)
 
 - After the store rebuild of M7.4 the model was refitted (registry content changed) and the typology chose 10 instead of 8 classes; EE00 moved into a class of 57 regions, and `what_if` (+10 % GDP, cars per 1,000, short run) fell from +0.32 % to +0.11 %, below the acceptance range.

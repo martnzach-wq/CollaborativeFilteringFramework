@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class DataConfig(BaseModel):
@@ -18,7 +18,9 @@ class DataConfig(BaseModel):
     periods: list[str] = Field(default_factory=lambda: ["2013/2017", "2018/2022"])  # decision D3
     store: str = "data/store"
     raw_dir: str = "data/raw"
-    sources: list[str] = Field(default_factory=lambda: ["eurostat"])  # decision D5: eurostat, d36, ardeco
+    sources: list[str] = Field(
+        default_factory=lambda: ["eurostat"]
+    )  # decision D5: eurostat, d36, ardeco; table (D54)
     d36_gpkg: str | None = None
     lau: bool = False
 
@@ -232,4 +234,111 @@ class RuleSet(BaseModel):
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> RuleSet:
+        return cls.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+
+
+# ---- local strategies as inputs of the SD model (decision D57) ------------------------------------------
+
+
+class StrategySource(BaseModel):
+    document: str
+    section: str = ""
+    note: str = ""
+
+
+class StrategyExposure(BaseModel):
+    kind: str  # e.g. "charged_km_per_car_trip", "zone_trip_share"
+    value: float
+    source: StrategySource | None = None
+
+
+class StrategyMeasure(BaseModel):
+    """A measure of the catalogue (`regsim.causal.strategy.CATALOGUE`) with its intensity over time."""
+
+    measure: str
+    unit: str
+    intensity: dict[int, float | None]
+    exposure: StrategyExposure | None = None
+    source: StrategySource
+    confidence: Literal["stated", "derived", "assumed"] = "stated"
+    # "stated": the intensity is an input from the strategy; "solved": ``intensity`` is the shape of a lever
+    # bundle whose common scale the model finds against the outcome targets of ``solve_group`` (decision D61)
+    role: Literal["stated", "solved"] = "stated"
+    solve_group: str | None = None
+    # backcast (decision D64): elements of one group share a multiplier of their stated level; default: the measure
+    backcast_group: str | None = None
+
+    @model_validator(mode="after")
+    def _solve_group(self) -> StrategyMeasure:
+        if (self.role == "solved") != (self.solve_group is not None):
+            raise ValueError(f"{self.measure}: solve_group is required for role 'solved' and only for it")
+        return self
+
+    @field_validator("measure")
+    @classmethod
+    def _known(cls, v: str) -> str:
+        from regsim.causal.strategy import CATALOGUE
+
+        if v not in CATALOGUE:
+            raise ValueError(f"unknown measure {v!r}; see regsim.causal.strategy.CATALOGUE")
+        return v
+
+
+class StrategyPathway(BaseModel):
+    """Trajectory of a bundled sector that replaces a MAED-City row (no modelled response)."""
+
+    row: str  # label of the CETS row, e.g. "EN_finEN_hh_space heating_fossil fuel"
+    unit: Literal["GWh"] = "GWh"
+    values: dict[int, float | None]
+    source: StrategySource
+    confidence: Literal["stated", "derived", "assumed"] = "stated"
+    backcast_group: str | None = None  # default: the row
+
+
+class StrategyOutcome(BaseModel):
+    """A target stated as a result; compared with the model, never an input."""
+
+    quantity: str  # a column of the SD runner output, e.g. "car_km_share", "emissions_total"
+    values: dict[int, float | None]
+    relative_to: int | None = None  # targets as change against this year (e.g. -0.5 for minus 50 %)
+    # the target as an upper ("max") or lower ("min") limit, for the backcast (D64); None: a value to meet
+    bound: Literal["max", "min"] | None = None
+    source: StrategySource
+
+
+class StrategySolve(BaseModel):
+    """Outcome targets that set the common scale of the solved measures of one group, one scale per year in
+    ``years`` (linear in between, 0 in the base year)."""
+
+    group: str
+    targets: list[str]  # outcome quantities of the strategy
+    years: list[int]
+    bounds: tuple[float, float] = (0.0, 5.0)
+
+
+class StrategyFile(BaseModel):
+    region: str
+    name: str
+    base_year: int = 2019
+    measures: list[StrategyMeasure] = Field(default_factory=list)
+    pathways: list[StrategyPathway] = Field(default_factory=list)
+    outcomes: list[StrategyOutcome] = Field(default_factory=list)
+    solve: list[StrategySolve] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _groups(self) -> StrategyFile:
+        groups = {g.group for g in self.solve}
+        used = {m.solve_group for m in self.measures if m.role == "solved"}
+        if used - groups:
+            raise ValueError(f"solve groups without targets: {sorted(used - groups)}")
+        quantities = {o.quantity for o in self.outcomes}
+        for g in self.solve:
+            if set(g.targets) - quantities:
+                raise ValueError(
+                    f"group {g.group}: targets not among the outcomes: {sorted(set(g.targets) - quantities)}"
+                )
+        return self
+
+    @classmethod
+    def from_yaml(cls, path: str | Path) -> StrategyFile:
         return cls.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
