@@ -757,7 +757,12 @@ def strategy_outcomes(model, cfg, pi_scenario: float = 1.0, pkm_method: str = "c
         "gas": "heat_gas",
         "oil": "heat_oil",
     }
-    heat |= {"heat_pump": "heat_pump", "electric_boiler": "heat_electric_boiler"}
+    heat |= {
+        "heat_pump": "heat_pump",
+        "electric_boiler": "heat_electric_boiler",
+        "fossil_chp": "heat_fossil_chp",
+    }
+    heat |= {"biomass_boiler": "heat_biomass_boiler", "import": "heat_import"}
     for k, v in heat.items():
         out[f"district_heat_supply_{k}"] = arr(es, v)
     out["district_heat_supply_other"] = arr(es, "total_heat_supply") - sum(
