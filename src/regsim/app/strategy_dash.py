@@ -832,6 +832,77 @@ def fig_climate(spec: SeriesSpec, climate: pd.DataFrame, central: pd.DataFrame, 
     return _layout(fig, tr(spec.label, lang), tr(spec.unit, lang))
 
 
+# ---- y axes that stay put -------------------------------------------------------------------------------------
+
+MIN_REL_SPAN = 0.1  # a nearly constant series spans at least 10 % of its magnitude, so rounding does not look like a step
+PAD = 0.05
+
+
+def y_extent(fig: go.Figure) -> tuple[float, float] | None:
+    """Lowest and highest value drawn by a chart, hidden traces included: stacked bars as their cumulative tops and
+    bottoms, markers with their whiskers."""
+    import numpy as np
+
+    lo, hi = np.inf, -np.inf
+    stack = fig.layout.barmode == "stack"
+    pos: dict = {}
+    neg: dict = {}
+    for tr_ in fig.data:
+        if tr_.type not in ("scatter", "bar") or tr_.y is None:
+            continue
+        y = np.asarray(tr_.y, dtype=float)
+        if tr_.type == "bar" and stack:
+            for xx, v in zip(tr_.x, y, strict=True):
+                if np.isfinite(v):
+                    acc = pos if v >= 0 else neg
+                    acc[xx] = acc.get(xx, 0.0) + v
+            continue
+        top, bottom = y.copy(), y.copy()
+        e = tr_.error_y
+        if e is not None and e.array is not None:
+            top = y + np.asarray(e.array, dtype=float)
+            bottom = y - np.asarray(e.arrayminus if e.arrayminus is not None else e.array, dtype=float)
+        vals = np.concatenate([top[np.isfinite(top)], bottom[np.isfinite(bottom)]])
+        if tr_.type == "bar":
+            vals = np.append(vals, 0.0)
+        if vals.size:
+            lo, hi = min(lo, vals.min()), max(hi, vals.max())
+    if pos or neg:
+        lo, hi = min(lo, 0.0, *neg.values()), max(hi, 0.0, *pos.values())
+    return (float(lo), float(hi)) if np.isfinite(lo) and np.isfinite(hi) else None
+
+
+def y_range(extent: tuple[float, float], previous: list | None = None) -> list[float]:
+    """Axis range for a chart: the extent with a margin and a minimum span; it only widens against the previous range
+    of the same chart (a scenario switch zooms out where needed, never in)."""
+    lo, hi = extent
+    span = hi - lo
+    least = MIN_REL_SPAN * max(abs(lo), abs(hi))
+    if span < least:
+        mid = (lo + hi) / 2
+        lo, hi = mid - least / 2, mid + least / 2
+        if extent[0] >= 0 > lo:  # keep a non-negative quantity above zero
+            lo, hi = 0.0, max(hi - lo, extent[1])
+        span = hi - lo
+    if span == 0:
+        lo, hi, span = lo - 1, hi + 1, 2.0
+    lo, hi = lo - PAD * span, hi + PAD * span
+    if previous:
+        lo, hi = min(lo, previous[0]), max(hi, previous[1])
+    return [lo, hi]
+
+
+def hold_y(fig: go.Figure, previous: list | None = None) -> list | None:
+    """Fix the y axis of a chart (`y_range`); legend clicks and scenario switches then keep the scale. Returns the
+    range, None for a chart without values."""
+    ext = y_extent(fig)
+    if ext is None:
+        return previous
+    rng = y_range(ext, previous)
+    fig.update_yaxes(range=rng, autorange=False)
+    return rng
+
+
 def fig_contributions(
     df: pd.DataFrame, quantity: str, year: int, labels: dict[str, str], title: str
 ) -> go.Figure:
@@ -1360,6 +1431,8 @@ def create_strategy_app(
             dcc.Store(id="lang", data=lang),
             dcc.Store(id="mults", data=adapter.defaults()),
             dcc.Store(id="opts", data=default_opts),
+            dcc.Store(id="yranges", data={}),
+            dcc.Store(id="yranges-compare", data={}),
             html.Div(
                 [
                     html.Div(
@@ -1623,13 +1696,15 @@ def create_strategy_app(
         State("opts", "data"),
         State("bands", "value"),
         State("lang", "data"),
+        State("yranges", "data"),
     )
-    def _overview(facet, mults, opts, bands, lg):
+    def _overview(facet, mults, opts, bands, lg, yranges):
         """Sections of the overview for the chosen grouping, collapsible; the charts are refreshed by _update."""
         central, band_runs, climate = results(mults, opts, bands)
 
         def make(i, k):
             fig = chart_figure(k, central, band_runs, lg, climate, references(opts))
+            hold_y(fig, (yranges or {}).get(k))
             return graph(fig, chart_help(k, lg), {"type": "ov-fig", "key": f"{i}:{k}"})
 
         return sectioned(facet, chart_keys(adapter), make, lg)
@@ -1637,14 +1712,16 @@ def create_strategy_app(
     @app.callback(
         Output("status-line", "children"),
         Output({"type": "ov-fig", "key": ALL}, "figure"),
+        Output("yranges", "data"),
         Input("mults", "data"),
         Input("opts", "data"),
         Input("bands", "value"),
         State({"type": "ov-fig", "key": ALL}, "id"),
         State("lang", "data"),
         State("preset", "value"),
+        State("yranges", "data"),
     )
-    def _update(mults, opts, bands, fig_ids, lg, preset):
+    def _update(mults, opts, bands, fig_ids, lg, preset, yranges):
         central, band_runs, climate = results(mults, opts, bands)
         status = target_status(central, adapter.targets, band_runs, climate)
         rows = status_rows(status, adapter.targets, lg)
@@ -1720,7 +1797,12 @@ def create_strategy_app(
         refs = references(opts)
         base = baseline(preset, mults, opts, lg)
         figs = {k: chart_figure(k, central, band_runs, lg, climate, refs, base) for k in chart_keys(adapter)}
-        return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids]
+        ranges = dict(yranges or {})
+        for k, fig in figs.items():
+            rng = hold_y(fig, ranges.get(k))
+            if rng is not None:
+                ranges[k] = rng
+        return tiles, [figs[i["key"].split(":", 1)[1]] for i in fig_ids], ranges
 
     @app.callback(
         Output("target-table", "children"),
@@ -1836,13 +1918,16 @@ def create_strategy_app(
 
     @app.callback(
         Output("compare-out", "children"),
+        Output("yranges-compare", "data"),
         Input("compare-pick", "value"),
         Input("facet", "value"),
         Input("mults", "data"),  # the current setting follows every lever and assumption
         Input("opts", "data"),
         State("lang", "data"),
+        State("yranges-compare", "data"),
     )
-    def _compare(picked, facet, mults, opts, lg):
+    def _compare(picked, facet, mults, opts, lg, yranges):
+        ranges = dict(yranges or {})
         scen = {t("current", lg): (mults, opts)}
         for k in (picked or [])[:3]:
             scen[tr(presets[k]["label"], lg)] = _preset_values(presets[k])
@@ -1861,7 +1946,11 @@ def create_strategy_app(
                         line={"color": SERIES[i % len(SERIES)], "width": 2},
                     )
                 )
-            return graph(_layout(fig, tr(s.label, lg), tr(s.unit, lg)), tr(s.help, lg))
+            _layout(fig, tr(s.label, lg), tr(s.unit, lg))
+            rng = hold_y(fig, ranges.get(q))
+            if rng is not None:
+                ranges[q] = rng
+            return graph(fig, tr(s.help, lg))
 
         head = [t("levers", lg)] + list(scen)
         body = [
@@ -1875,7 +1964,7 @@ def create_strategy_app(
             [html.Thead(html.Tr([html.Th(h, style=CELL) for h in head]))] + body,
             style={**TABLE, "width": "auto"},
         )
-        return [*sectioned(facet, [s.quantity for s in adapter.pathways], make, lg), table]
+        return [*sectioned(facet, [s.quantity for s in adapter.pathways], make, lg), table], ranges
 
     return app
 

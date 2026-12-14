@@ -223,3 +223,34 @@ def test_description_under_the_title():
     a = Toy()
     a.description = {"en": "What this page shows."}
     assert "What this page shows." in str(create_strategy_app(a, lang="en").layout)
+
+
+def test_y_axis_only_widens_and_keeps_a_minimum_span():
+    import plotly.graph_objects as go
+
+    from regsim.app.strategy_dash import hold_y, y_extent, y_range
+
+    flat = go.Figure(go.Scatter(x=[2019, 2020, 2021], y=[0.76, 0.76, 0.7600001]))
+    lo, hi = y_range(y_extent(flat))
+    assert hi - lo >= 0.1 * 0.76  # rounding of a flat line does not fill the chart
+    wide = go.Figure(go.Scatter(x=[2019, 2050], y=[0.5, 0.9]))
+    rng = hold_y(wide)
+    narrow = go.Figure(go.Scatter(x=[2019, 2050], y=[0.6, 0.7], visible="legendonly"))
+    assert hold_y(narrow, rng) == rng  # switching back keeps the wider scale
+    higher = go.Figure(go.Scatter(x=[2019, 2050], y=[0.6, 1.2]))
+    new = hold_y(higher, rng)
+    assert new[0] == rng[0] and new[1] > 1.2  # zooms out where needed
+    assert higher.layout.yaxis.autorange is False
+
+
+def test_y_extent_of_stacked_bars_with_whiskers():
+    import plotly.graph_objects as go
+
+    from regsim.app.strategy_dash import y_extent
+
+    fig = go.Figure([go.Bar(x=[2030], y=[2.0]), go.Bar(x=[2030], y=[3.0])])
+    fig.add_trace(
+        go.Scatter(x=[2030], y=[5.0], error_y={"type": "data", "array": [1.0], "arrayminus": [0.5]})
+    )
+    fig.update_layout(barmode="stack")
+    assert y_extent(fig) == (0.0, 6.0)
