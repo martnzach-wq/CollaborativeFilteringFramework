@@ -234,6 +234,28 @@ def test_stack_overlay_is_a_line_not_a_bar():
     assert list(line[0].y) == list(central.loc[[int(x) for x in line[0].x], "heat"])
 
 
+def test_stack_signed_part_split_into_import_and_export():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_dash import fig_stack, y_extent
+
+    a = Toy()
+    central = a.run(a.defaults(), {})
+    central["net"] = [(-50.0 if y < 2030 else 30.0) for y in central.index]
+    parts = [
+        SeriesSpec("emissions", {"en": "local"}, {"en": "GWh"}),
+        SeriesSpec("net", {"en": "Net import"}, {"en": "GWh"}, negative={"en": "Net export"}),
+    ]
+    fig = fig_stack(parts, central, "t", "en", baseline=("Plan", central))
+    bars = {d.name: d for d in fig.data if d.type == "bar"}
+    assert list(bars) == ["local", "Net import", "Net export"]
+    years = [int(x) for x in bars["Net import"].x]
+    assert list(bars["Net import"].y) == [max(central.loc[y, "net"], 0.0) for y in years]
+    assert list(bars["Net export"].y) == [min(central.loc[y, "net"], 0.0) for y in years]
+    assert fig.layout.barmode == "relative" and y_extent(fig)[0] == -50.0
+    central["net"] = 30.0  # no export at any milestone: no export bar
+    assert "Net export" not in [d.name for d in fig_stack(parts, central, "t", "en").data]
+
+
 def test_stack_parts_beyond_the_palette_are_hatched():
     pytest.importorskip("dash")
     from regsim.app.strategy_dash import SERIES, fig_stack

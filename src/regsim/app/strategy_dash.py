@@ -7,6 +7,7 @@ Run with ``create_strategy_app(adapter).run()``; ``app.server`` is the WSGI appl
 
 from __future__ import annotations
 
+import dataclasses
 from functools import lru_cache
 
 import pandas as pd
@@ -32,6 +33,7 @@ SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a
 C_SCEN, C_REF, C_CLIM, C_MARK = SERIES[0], "#8a8984", SERIES[1], INK2
 C_EXT = SERIES[6]  # values of other sources (ExternalSeries)
 C_BASE = "#b4b2a9"  # the chosen scenario before the levers were moved
+C_SIGNED = "#8a8984"  # a series split by sign: positive part solid, negative part hatched
 BAND_RESP, BAND_CLIM = "rgba(37,125,224,0.16)", "rgba(244,114,48,0.18)"
 GOOD, CRITICAL = "#0aac23", "#dc3c3d"
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -621,6 +623,16 @@ def _band_runs(bands, climate, quantities) -> list[tuple[str, list[pd.DataFrame]
     return out
 
 
+def _signed(df: pd.DataFrame, signed: list[SeriesSpec]) -> pd.DataFrame:
+    """Adds the positive and negative part of each series split by sign, as columns '<quantity> (+)' and '(-)'."""
+    df = df.copy()
+    for p in signed:
+        if p.quantity in df.columns:
+            v = df[p.quantity].astype(float)
+            df[f"{p.quantity} (+)"], df[f"{p.quantity} (-)"] = v.clip(lower=0), v.clip(upper=0)
+    return df
+
+
 def fig_stack(
     parts: list[SeriesSpec],
     central: pd.DataFrame,
@@ -635,28 +647,61 @@ def fig_stack(
     band, whiskers at the top of each segment give the range of the cumulative value (e.g. the top of the PT
     segment of a modal split is the share of walking, cycling and PT): blue the response band, orange the climate
     band. With a `baseline`, grey ticks mark the top of each segment in the chosen scenario before the levers were
-    moved. Parts marked `overlay` are drawn as lines with markers over the bars and do not enter the stack."""
+    moved. Parts marked `overlay` are drawn as lines with markers over the bars and do not enter the stack. Parts
+    with a `negative` label are split by sign: the positive part is stacked on top of the bars, the negative part is a
+    hatched bar below zero, shown where it occurs."""
     years = [y for y in MILESTONES if y in central.index]
     x = [str(y) for y in years]
     overlays = [p for p in parts if p.overlay]
-    parts = [p for p in parts if not p.overlay]
+    signed = [p for p in parts if p.negative and not p.overlay]
+    quantities = [p.quantity for p in parts if not p.overlay]
+    parts = [p for p in parts if not p.overlay and not p.negative]
+    parts += [
+        dataclasses.replace(p, quantity=f"{p.quantity} (+)", negative={})
+        for p in signed
+        if p.quantity in central
+    ]
+    central = _signed(central, signed)
+    if baseline is not None:
+        baseline = (baseline[0], _signed(baseline[1], signed))
     fig = go.Figure()
+    n = len(parts) - len(signed)
     for i, p in enumerate(parts):
         v = display(central, p).loc[years]
+        colour = SERIES[i % len(SERIES)] if i < n else C_SIGNED
         fig.add_trace(
             go.Bar(
                 x=x,
                 y=v.values,
                 name=tr(p.label, lang),
                 marker={
-                    "color": SERIES[i % len(SERIES)],
+                    "color": colour,
                     "line": {"color": "#ffffff", "width": 2},
                     # beyond the eight colours the order repeats with hatching
-                    "pattern": {"shape": "/" if i >= len(SERIES) else "", "fgcolor": "#ffffff"},
+                    "pattern": {"shape": "/" if len(SERIES) <= i < n else "", "fgcolor": "#ffffff"},
                 },
             )
         )
-    families = _band_runs(bands, climate, [p.quantity for p in parts])
+    for p in signed:
+        if p.quantity not in central:
+            continue
+        v = display(central, dataclasses.replace(p, quantity=f"{p.quantity} (-)")).loc[years]
+        if (v < 0).any():
+            fig.add_trace(
+                go.Bar(
+                    x=x,
+                    y=v.values,
+                    name=tr(p.negative, lang),
+                    marker={
+                        "color": "#ffffff",
+                        "line": {"color": C_SIGNED, "width": 2},
+                        "pattern": {"shape": "x", "fgcolor": C_SIGNED},
+                    },
+                )
+            )
+    families = [
+        (kind, [_signed(r, signed) for r in runs]) for kind, runs in _band_runs(bands, climate, quantities)
+    ]
     for kind, runs in families:
         colour, width = (C_SCEN, 10) if kind == "response" else (C_CLIM, 5)
         shown = False
@@ -732,7 +777,7 @@ def fig_stack(
                     hoverinfo="skip",
                 )
             )
-    fig.update_layout(barmode="stack", bargap=0.3, legend={"traceorder": "normal"})
+    fig.update_layout(barmode="relative", bargap=0.3, legend={"traceorder": "normal"})
     _layout(fig, title, unit)
     fig.update_layout(hovermode="x")
     return fig
@@ -882,7 +927,7 @@ def y_extent(fig: go.Figure) -> tuple[float, float] | None:
     if "yaxis2" in fig.layout.to_plotly_json():
         return None
     lo, hi = np.inf, -np.inf
-    stack = fig.layout.barmode == "stack"
+    stack = fig.layout.barmode in ("stack", "relative")
     pos: dict = {}
     neg: dict = {}
     for tr_ in fig.data:

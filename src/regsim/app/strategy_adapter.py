@@ -63,6 +63,9 @@ class SeriesSpec:
     relative_to: int | None = None  # display as % change against this year
     help: Text = field(default_factory=dict)  # explanation shown as a tooltip
     overlay: bool = False  # in a stacked chart: a line over the bars, not stacked (e.g. net import)
+    # in a stacked chart: label of the negative part; the series is split by sign, the positive part stacked on top
+    # of the bars, the negative part as a bar below zero (e.g. net import and net export)
+    negative: Text = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
