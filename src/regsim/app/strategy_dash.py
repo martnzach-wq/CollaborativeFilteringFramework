@@ -185,12 +185,16 @@ TEXT = {
         "de": "Reaktionsband (blau): wie stark Menschen auf Maßnahmen reagieren (übertragen aus anderen Städten, "
         "schwach bis stark); wirkt auf Mobilität und darüber auf Verkehrsenergie und Emissionen. Klimaband (orange): "
         "alle Klimamodelle und Emissionsszenarien; wirkt auf Hitze, Kühl- und Heizbedarf und darüber auf "
-        "Gebäudeemissionen. Beide erscheinen als getrennte Hüllen um die Pfade und als Striche an den Balken; der "
+        "Gebäudeemissionen. Beim Energiebedarf ist es meist deutlich breiter als bei den Emissionen: Das Klima ändert, "
+        "wie viel Heiz- und Kühlenergie gebraucht wird; wie viel CO2 diese Energie verursacht, hängt von der Versorgung "
+        "ab, die entlang eines Klimapfads immer weniger emittiert. Beide erscheinen als getrennte Hüllen um die Pfade und als Striche an den Balken; der "
         "Status der Ziele bezieht sich auf den zentralen Lauf, die Reserven je Band stehen unter Ziele und Reserven.",
         "en": "Response band (blue): how strongly people respond to measures (transferred from other cities, weak to "
         "strong); acts on mobility and through it on transport energy and emissions. Climate band (orange): all "
         "climate models and emission scenarios; acts on heat, cooling and heating demand and through it on building "
-        "emissions. Both appear as separate envelopes around the pathways and as whiskers on the bars; the target "
+        "emissions. It is mostly much wider for energy demand than for emissions: the climate changes how much heating "
+        "and cooling energy is needed, while the CO2 of that energy depends on the supply, which emits less and less "
+        "along a climate pathway. Both appear as separate envelopes around the pathways and as whiskers on the bars; the target "
         "status refers to the central run, the margins per band are under Targets and margins.",
     },
     "h_targets_marker": {
