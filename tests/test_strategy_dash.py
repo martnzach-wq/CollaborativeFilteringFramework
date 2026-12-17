@@ -254,6 +254,24 @@ def test_description_under_the_title():
     assert "What this page shows." in str(create_strategy_app(a, lang="en").layout)
 
 
+def test_logo_in_the_title_row_only_when_set():
+    pytest.importorskip("dash")
+    from regsim.app.strategy_adapter import Logo
+    from regsim.app.strategy_dash import create_strategy_app
+
+    a = Toy()
+    assert "'logo'" not in str(create_strategy_app(a, lang="en").layout)
+    a.logo = Logo(
+        "data:image/svg+xml;base64,PHN2Zy8+", {"en": "Institute"}, height=32, href="https://example.org"
+    )
+    layout = str(create_strategy_app(a, lang="en").layout)
+    assert (
+        "data:image/svg+xml;base64,PHN2Zy8+" in layout
+        and "Institute" in layout
+        and "https://example.org" in layout
+    )
+
+
 def test_y_axis_only_widens_and_keeps_a_minimum_span():
     import plotly.graph_objects as go
 

@@ -114,6 +114,16 @@ class ContextFigure:
     make: Callable[[str], object]
 
 
+@dataclass(frozen=True)
+class Logo:
+    """An image at the right of the title row, e.g. the logo of the institution behind the page."""
+
+    src: str  # URL or data URI of the image
+    alt: Text = field(default_factory=dict)  # alternative text
+    height: int = 40  # height in pixels; the width follows the image
+    href: str | None = None  # link opened on a click, in a new tab
+
+
 class StrategyAdapter:
     """Base class: a city overrides the attributes and `run`; bands, references and gaps are optional."""
 
@@ -144,6 +154,7 @@ class StrategyAdapter:
     external_series: list[ExternalSeries] = []  # values of other sources on the charts of given series
     # charts independent of the run, shown among the overview charts
     context_figures: dict[str, ContextFigure] = {}
+    logo: Logo | None = None  # image at the right of the title row; None: no image
 
     def defaults(self) -> dict[str, float]:
         return {lv.key: 1.0 for lv in self.levers}

@@ -1038,6 +1038,15 @@ def create_strategy_app(
     def keys(mults: dict, opts: dict) -> tuple[tuple, tuple]:
         return tuple(sorted((k, round(float(v), 4)) for k, v in mults.items())), tuple(sorted(opts.items()))
 
+    def logo_image(logo, lg: str):
+        img = html.Img(
+            id="logo",
+            src=logo.src,
+            alt=tr(logo.alt, lg),
+            style={"height": f"{logo.height}px", "display": "block"},
+        )
+        return html.A(img, href=logo.href, target="_blank", rel="noopener") if logo.href else img
+
     def info(text: str) -> html.Span:
         return html.Span(" ⓘ", title=text, style={"cursor": "help", "color": INK2, "fontSize": "12px"})
 
@@ -1492,15 +1501,23 @@ def create_strategy_app(
                             ),
                         ]
                     ),
-                    dcc.RadioItems(
-                        id="lang-pick",
-                        options=[{"label": LANGUAGE_NAMES.get(x, x), "value": x} for x in adapter.languages],
-                        value=lang,
-                        inline=True,
-                        style={
-                            "fontSize": "12px",
-                            "display": "block" if len(adapter.languages) > 1 else "none",
-                        },
+                    html.Div(
+                        [
+                            dcc.RadioItems(
+                                id="lang-pick",
+                                options=[
+                                    {"label": LANGUAGE_NAMES.get(x, x), "value": x} for x in adapter.languages
+                                ],
+                                value=lang,
+                                inline=True,
+                                style={
+                                    "fontSize": "12px",
+                                    "display": "block" if len(adapter.languages) > 1 else "none",
+                                },
+                            ),
+                            *([logo_image(adapter.logo, lang)] if adapter.logo else []),
+                        ],
+                        style={"display": "flex", "alignItems": "center", "gap": "16px", "flex": "0 0 auto"},
                     ),
                 ],
                 style={
